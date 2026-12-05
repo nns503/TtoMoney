@@ -40,7 +40,7 @@ class PhotoPersistenceTest {
         ShadowContentResolver.registerProviderInternal("test.photos", provider)
         val source = File(context.cacheDir, "receipt.png")
         source.outputStream().use { Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val database = Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).build()
+        val database = Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).addCallback(LedgerDatabase.seed).build()
         val store = PhotoStore(context)
         val repository = LedgerRepository(database.ledgerDao(), store)
         try {

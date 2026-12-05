@@ -10,7 +10,9 @@ import com.ttomoney.app.data.EntryInput
 import com.ttomoney.app.data.EntryValidation
 import com.ttomoney.app.data.InputErrors
 import com.ttomoney.app.data.ImportCandidate
-import com.ttomoney.app.data.ImportState
+import com.ttomoney.app.data.ImportConfirmation
+import com.ttomoney.app.imports.AutomaticImportSettings
+import java.time.LocalDate
 import com.ttomoney.app.data.LedgerEntry
 import com.ttomoney.app.data.PhotoStore
 import kotlinx.coroutines.CancellationException
@@ -30,7 +32,9 @@ data class EditorState(
     val errors: InputErrors = InputErrors(),
     val saving: Boolean = false,
     val saveError: String? = null,
-    val candidateId: String? = null,
+    val candidate: ImportCandidate? = null,
+    val rememberCategory: Boolean = false,
+    val duplicateEntries: List<LedgerEntry> = emptyList(),
 )
 
 sealed interface LedgerEffect {
@@ -53,9 +57,15 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
     private val events = Channel<LedgerEffect>(Channel.BUFFERED)
     val effects = events.receiveAsFlow()
     val darkMode = application.darkMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-    val importEnabled = application.importEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-    val excludedKeywords = application.excludedKeywords.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
-    val pendingImports = application.paymentImporter.observePending().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val importer = application.paymentImporter
+    private val ledger = application.database.ledgerDao()
+    val automaticImportSettings = application.automaticImportSettings.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), AutomaticImportSettings(),
+    )
+    val categories = ledger.observeCategories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val importRules = ledger.observeRules().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val pendingImports = importer.observePending().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val excludedImports = importer.observeExcluded().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val failedImport = application.failedImport
     val photoStore get() = repository.photoStore
     private var loadJob: Job? = null
@@ -93,54 +103,88 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
 
     fun closeEditor() { if (_editor.value?.saving != true) _editor.value = null }
 
-    fun review(candidate: ImportCandidate) {
+    fun review(candidate: ImportCandidate) = importAction {
+        val category = importer.suggestedCategory(candidate.merchant) ?: "미분류"
         _editor.value = EditorState(
-            candidateId = candidate.id,
+            candidate = candidate,
             input = EntryInput(amount = candidate.amount?.toString().orEmpty(),
-                date = candidate.date.orEmpty(), title = candidate.merchant.orEmpty()),
+                date = candidate.date.orEmpty(), title = candidate.merchant.orEmpty(), category = category),
         )
     }
 
     fun pastePayment(text: String) = importAction {
         val initial = _editor.value ?: return@importAction
-        if (initial.saving || initial.original != null || initial.candidateId != null || initial.photos.isNotEmpty()) {
+        if (initial.saving || initial.original != null || initial.candidate != null) return@importAction
+        val candidate = importer.paste(text)
+        if (candidate == null) {
+            if (_editor.value === initial) _editor.value = initial.copy(saveError = "결제 문구를 찾지 못했어요.")
             return@importAction
         }
-        when (val candidate = application.paymentImporter.paste(text)) {
-            null -> events.send(LedgerEffect.Message("결제 문구를 찾지 못했어요."))
-            else -> if (candidate.state == ImportState.REVIEW) {
-                if (_editor.value === initial) {
-                    _editor.value = initial.copy(
-                        candidateId = candidate.id,
-                        input = initial.input.copy(
-                            amount = candidate.amount?.toString().orEmpty(),
-                            date = candidate.date.orEmpty(),
-                            title = candidate.merchant ?: initial.input.title,
-                        ),
-                        errors = InputErrors(),
-                        saveError = null,
-                    )
-                }
-            }
-                else events.send(LedgerEffect.Message("이미 처리한 결제 문구예요."))
+        val category = importer.suggestedCategory(candidate.merchant) ?: initial.input.category
+        if (_editor.value === initial) {
+            _editor.value = initial.copy(
+                candidate = candidate,
+                input = initial.input.copy(
+                    amount = candidate.amount?.toString().orEmpty(),
+                    date = candidate.date.orEmpty(),
+                    title = candidate.merchant ?: initial.input.title,
+                    category = category,
+                ),
+                errors = InputErrors(),
+                saveError = null,
+            )
         }
     }
 
-    fun exclude(candidate: ImportCandidate) = importAction {
-        application.paymentImporter.exclude(candidate.id)
+    fun exclude(candidate: ImportCandidate) = importAction { importer.exclude(candidate.id) }
+    fun reopen(candidate: ImportCandidate) = importAction { importer.reopen(candidate.id) }
+
+    fun link(entry: LedgerEntry) = importAction {
+        val current = _editor.value?.takeUnless { it.saving } ?: return@importAction
+        val candidate = current.candidate ?: return@importAction
+        _editor.value = current.copy(saving = true, duplicateEntries = emptyList())
+        try {
+            val success = importer.link(candidate, entry.id, LocalDate.parse(current.input.date), current.input.amount.toLong())
+            _editor.value = if (success) null else current.copy(duplicateEntries = emptyList(),
+                saveError = "연결할 거래를 다시 확인해 주세요.")
+            if (success) events.send(LedgerEffect.Message("기존 거래에 연결했어요."))
+        } catch (error: Exception) {
+            _editor.value = current.copy(duplicateEntries = emptyList(), saveError = "연결하지 못했어요.")
+            throw error
+        }
     }
 
-    fun link(candidate: ImportCandidate, entry: LedgerEntry) = importAction {
-        val linked = application.paymentImporter.link(candidate.id, entry.id)
-        if (linked && _editor.value?.candidateId == candidate.id) _editor.value = null
-        events.send(LedgerEffect.Message(if (linked) "기존 거래에 연결했어요." else "연결할 거래를 다시 확인해 주세요."))
+    fun setRememberCategory(enabled: Boolean) {
+        _editor.value?.takeUnless { it.saving }?.let { _editor.value = it.copy(rememberCategory = enabled) }
+    }
+
+    fun dismissDuplicates() {
+        _editor.value?.let { _editor.value = it.copy(duplicateEntries = emptyList()) }
     }
 
     fun setImportEnabled(enabled: Boolean) = importAction { application.setImportEnabled(enabled) }
 
+    fun setNotificationSource(packageName: String, enabled: Boolean) = importAction {
+        application.setNotificationSource(packageName, enabled)
+    }
+
     fun setExcludedKeyword(value: String, enabled: Boolean) = importAction {
         application.setExcludedKeyword(value, enabled)
     }
+
+    fun previewPayment(text: String) = importer.preview(text)
+
+    fun addCategory(name: String) = importAction {
+        if (!ledger.addCategory(name)) events.send(LedgerEffect.Message("다른 분류 이름을 입력해 주세요."))
+    }
+
+    fun renameCategory(id: String, name: String) = importAction {
+        if (!ledger.renameCategory(id, name)) events.send(LedgerEffect.Message("다른 분류 이름을 입력해 주세요."))
+    }
+
+    fun archiveCategory(id: String) = importAction { ledger.archiveCategory(id) }
+
+    fun forgetCategory(merchantKey: String) = importAction { ledger.forgetCategory(merchantKey) }
 
     private fun importAction(action: suspend () -> Unit) = viewModelScope.launch {
         try { action() }
@@ -150,7 +194,7 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
 
     fun updateInput(input: EntryInput) {
         _editor.value?.takeUnless { it.saving }?.let {
-            _editor.value = it.copy(input = input, errors = InputErrors(), saveError = null)
+            _editor.value = it.copy(input = input, errors = InputErrors(), saveError = null, duplicateEntries = emptyList())
         }
     }
 
@@ -171,7 +215,7 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         }
     }
 
-    fun save() {
+    fun save(separate: Boolean = false) {
         val editor = _editor.value?.takeUnless { it.saving } ?: return
         val errors = EntryValidation.validate(editor.input)
         if (!errors.isValid) {
@@ -181,8 +225,27 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         _editor.value = editor.copy(saving = true, saveError = null)
         viewModelScope.launch {
             try {
-                if (editor.candidateId == null) repository.save(editor.input, editor.original, editor.photos)
-                else if (!application.paymentImporter.confirm(editor.candidateId, editor.input)) {
+                val candidate = editor.candidate
+                var duplicates = emptyList<LedgerEntry>()
+                val saved = if (candidate == null) {
+                    repository.save(editor.input, editor.original, editor.photos)
+                } else {
+                    repository.save(editor.input, null, editor.photos) { entry ->
+                        when (val result = importer.saveCandidate(candidate, entry, editor.rememberCategory, separate)) {
+                            ImportConfirmation.Saved -> true
+                            ImportConfirmation.AlreadyProcessed -> false
+                            is ImportConfirmation.Compare -> {
+                                duplicates = result.entries
+                                false
+                            }
+                        }
+                    }
+                }
+                if (duplicates.isNotEmpty()) {
+                    _editor.value = editor.copy(duplicateEntries = duplicates)
+                    return@launch
+                }
+                if (!saved) {
                     _editor.value = null
                     events.send(LedgerEffect.Message("이미 처리한 내역이에요."))
                     return@launch

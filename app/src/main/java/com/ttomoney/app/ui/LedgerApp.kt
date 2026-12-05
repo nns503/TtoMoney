@@ -3,8 +3,6 @@
 package com.ttomoney.app.ui
 
 import android.app.DatePickerDialog
-import android.content.Intent
-import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,9 +79,6 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     val editor by model.editor.collectAsStateWithLifecycle()
     val selectedEntry by model.selected.collectAsStateWithLifecycle()
     val pendingImports by model.pendingImports.collectAsStateWithLifecycle()
-    val importEnabled by model.importEnabled.collectAsStateWithLifecycle()
-    val excludedKeywords by model.excludedKeywords.collectAsStateWithLifecycle()
-    val failedImport by model.failedImport.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf("내역") }
     var periodName by rememberSaveable { mutableStateOf(LedgerPeriod.MONTH.name) }
     val period = LedgerPeriod.valueOf(periodName)
@@ -100,9 +95,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     val context = LocalContext.current
     var jumpTo by remember { mutableStateOf<LocalDate?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
-    var showImportSettings by rememberSaveable { mutableStateOf(false) }
-    var excludedKeyword by rememberSaveable { mutableStateOf("") }
-    var comparing by remember { mutableStateOf<com.ttomoney.app.data.ImportCandidate?>(null) }
+    var dismissedImportsAt by rememberSaveable { mutableLongStateOf(Long.MIN_VALUE) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var hasNotificationAccess by remember(context) {
         mutableStateOf(context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context))
@@ -166,7 +159,13 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 listOf("내역" to Icons.Outlined.AccountBalanceWallet, "확인함" to Icons.Outlined.Inbox, "설정" to Icons.Outlined.Tune).forEach { (name, icon) ->
-                    NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(icon, null) }, label = { Text(name, fontSize = 11.sp) })
+                    NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = {
+                        BadgedBox(badge = {
+                            if (name == "확인함" && pendingImports.isNotEmpty()) {
+                                Badge { Text(pendingImports.size.toString()) }
+                            }
+                        }) { Icon(icon, null) }
+                    }, label = { Text(name, fontSize = 11.sp) })
                 }
             }
         },
@@ -182,77 +181,8 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         },
     ) { insets ->
         when (tab) {
-            "설정" -> Column(Modifier.padding(insets).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Text("또머니", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 28.dp), fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text("설정", fontSize = 16.sp)
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("화면 모드", fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(!dark, onClick = { model.setDarkMode(false) }, label = { Text("라이트", fontSize = 11.sp) })
-                        FilterChip(dark, onClick = { model.setDarkMode(true) }, label = { Text("다크", fontSize = 11.sp) })
-                    }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                TextButton(onClick = { showImportSettings = !showImportSettings }) { Text("자동 입력 설정") }
-                if (showImportSettings) {
-                    Text("검증 중인 알림 형식 · 신한 SOL페이", fontSize = 12.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("결제 알림 자동 등록")
-                        Switch(importEnabled, onCheckedChange = { model.setImportEnabled(it) },
-                            modifier = Modifier.semantics { contentDescription = "결제 알림 자동 등록" })
-                    }
-                    if (!hasNotificationAccess) {
-                        Text("자동 등록을 쓰려면 Android에서 또머니의 알림 접근을 허용해 주세요.", fontSize = 12.sp)
-                        TextButton(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        }) { Text("알림 접근 설정 열기") }
-                    }
-                    if (failedImport) Text("저장하지 못한 알림이 있었어요. 내역을 확인해 주세요.",
-                        color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                    Text("제외 키워드")
-                    excludedKeywords.sorted().forEach { keyword ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(keyword, Modifier.weight(1f))
-                            TextButton(onClick = { model.setExcludedKeyword(keyword, false) }) { Text("삭제") }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = excludedKeyword, onValueChange = { excludedKeyword = it.take(40) },
-                            label = { Text("예: 충전") }, singleLine = true, modifier = Modifier.weight(1f))
-                        TextButton(enabled = excludedKeyword.isNotBlank(), onClick = {
-                            model.setExcludedKeyword(excludedKeyword, true)
-                            excludedKeyword = ""
-                        }) { Text("추가") }
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                }
-                Text("기록과 사진은 이 기기에 저장돼요.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            "확인함" -> LazyColumn(Modifier.padding(insets), contentPadding = PaddingValues(16.dp)) {
-                item { Text("확인함", fontSize = 20.sp, fontWeight = FontWeight.Medium) }
-                if (pendingImports.isEmpty()) item {
-                    Text("확인할 내역이 없어요.", Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                items(pendingImports, key = { it.id }) { candidate ->
-                    ListItem(
-                        headlineContent = { Text(candidate.merchant ?: "결제 알림") },
-                        supportingContent = { Text(candidate.reason.orEmpty()) },
-                        trailingContent = { candidate.amount?.let { Text(money(it)) } },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { model.exclude(candidate) }) { Text("제외") }
-                        TextButton(onClick = {
-                            val matches = entries.any {
-                                it.kind == EntryKind.EXPENSE && it.amount == candidate.amount && it.date.toString() == candidate.date
-                            }
-                            if (matches) comparing = candidate else model.review(candidate)
-                        }) { Text("확인") }
-                    }
-                    HorizontalDivider()
-                }
-            }
+            "설정" -> LedgerSettings(model, dark, hasNotificationAccess, Modifier.padding(insets))
+            "확인함" -> ImportInbox(model, pendingImports, Modifier.padding(insets))
             else -> when {
                 error != null -> Column(Modifier.padding(insets).padding(24.dp)) {
                     Text(requireNotNull(error)); Button(onClick = model::load) { Text("다시 시도") }
@@ -282,6 +212,16 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     }
                     item(key = "totals") {
                         Totals(visible)
+                        val newestPending = pendingImports.maxOfOrNull { it.updatedAt }
+                        if (newestPending != null && dismissedImportsAt < newestPending) {
+                            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(8.dp)), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { tab = "확인함" }, modifier = Modifier.weight(1f)) {
+                                    Text("확인할 내역 ${pendingImports.size}건", fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { dismissedImportsAt = newestPending }) { Text("닫기", fontSize = 12.sp) }
+                            }
+                        }
                     }
                     item(key = "view") {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -321,28 +261,9 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
             }
         }
     }
-    editor?.let { EntryEditor(it, model) }
-    comparing?.let { candidate ->
-        AlertDialog(
-            onDismissRequest = { comparing = null },
-            title = { Text("같은 결제인가요?") },
-            text = {
-                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Text(listOfNotNull(candidate.merchant, candidate.amount?.let(::money), candidate.date).joinToString(" · "))
-                    entries.filter {
-                        it.kind == EntryKind.EXPENSE && it.amount == candidate.amount && it.date.toString() == candidate.date
-                    }.forEach { entry ->
-                        TextButton(onClick = { comparing = null; model.link(candidate, entry) }) {
-                            Text("${entry.displayTitle} ${money(entry.amount)}에 연결")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { comparing = null; model.review(candidate) }) { Text("별도 거래") }
-            },
-            dismissButton = { TextButton(onClick = { comparing = null }) { Text("닫기") } },
-        )
+    editor?.let {
+        EntryEditor(it, model)
+        if (it.duplicateEntries.isNotEmpty()) DuplicatePaymentDialog(it.duplicateEntries, model)
     }
     selectedEntry?.let { entry ->
         ModalBottomSheet(onDismissRequest = { model.select(null) }) {
@@ -416,14 +337,32 @@ private fun CalendarGrid(
     onDay: (LocalDate) -> Unit, onMonth: (LocalDate) -> Unit,
 ) {
     if (period == LedgerPeriod.YEAR) {
+        val monthlyExpenses = remember(entries, anchor.year) {
+            entries.asSequence().filter { it.date.year == anchor.year && it.kind == EntryKind.EXPENSE }
+                .groupBy { it.date.monthValue }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        }
         (1..12).chunked(4).forEach { months ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 months.forEach { month ->
-                    TextButton(onClick = { onMonth(LocalDate.of(anchor.year, month, 1)) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text("${month}월", fontSize = 12.sp) }
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 48.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+                            .clickable { onMonth(LocalDate.of(anchor.year, month, 1)) }.padding(vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("${month}월", fontSize = 12.sp)
+                        monthlyExpenses[month]?.let { Text(compactExpense(it), fontSize = 10.sp, maxLines = 1) }
+                    }
                 }
             }
+            if (months.last() < 12) Spacer(Modifier.height(4.dp))
         }
     } else {
+        val dailyExpenses = remember(entries) {
+            entries.filter { it.kind == EntryKind.EXPENSE }.groupBy { it.date }
+                .mapValues { (_, rows) -> rows.sumOf { it.amount } }
+        }
         val start = if (period == LedgerPeriod.MONTH) anchor.withDayOfMonth(1) else LedgerPeriod.WEEK.start(anchor)
         val leading = if (period == LedgerPeriod.MONTH) start.dayOfWeek.value - 1 else 0
         val length = if (period == LedgerPeriod.MONTH) start.lengthOfMonth() else 7
@@ -439,11 +378,17 @@ private fun CalendarGrid(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(date.dayOfMonth.toString(), fontSize = 12.sp)
-                        val expense = entries.filter { it.date == date && it.kind == EntryKind.EXPENSE }.sumOf { it.amount }
-                        if (expense > 0) Text(if (expense >= 10000) "−${String.format(Locale.KOREA, "%.1f", expense / 10000.0)}만" else "−${money(expense)}", fontSize = 11.sp, maxLines = 1)
+                        dailyExpenses[date]?.let { Text(compactExpense(it), fontSize = 10.sp, maxLines = 1) }
                     }
                 }
             }
         }
     }
+}
+
+
+private fun compactExpense(expense: Long): String = when {
+    expense >= 100_000_000 -> "−${String.format(Locale.KOREA, "%.1f", expense / 100_000_000.0)}억"
+    expense >= 10_000 -> "−${String.format(Locale.KOREA, "%.1f", expense / 10_000.0)}만"
+    else -> "−${money(expense)}"
 }

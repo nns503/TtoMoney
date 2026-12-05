@@ -21,7 +21,7 @@ class LedgerPersistenceTest {
     private lateinit var database: LedgerDatabase
     private val name = "ledger-persistence-test.db"
 
-    private fun open() = Room.databaseBuilder(context, LedgerDatabase::class.java, name).build()
+    private fun open() = Room.databaseBuilder(context, LedgerDatabase::class.java, name).addCallback(LedgerDatabase.seed).build()
 
     @Before fun setUp() {
         context = ApplicationProvider.getApplicationContext()

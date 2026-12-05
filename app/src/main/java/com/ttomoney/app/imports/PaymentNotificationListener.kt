@@ -12,33 +12,32 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-internal const val PILOT_CARD_APP = "com.shcard.smartpay"
-
 class PaymentNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != PILOT_CARD_APP ||
-            sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-        ) return
-
-        val extras = sbn.notification.extras
-        val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT)
-            ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)
-        val text = listOfNotNull(title, body).distinct().joinToString("\n")
+        val source = NotificationSource.find(sbn.packageName) ?: return
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val app = application as TtoMoneyApplication
         scope.launch {
             try {
-                if (!app.importEnabled.first()) return@launch
+                val settings = app.automaticImportSettings.first()
+                if (!settings.enabled || source.packageName !in settings.selectedPackages) return@launch
+                val extras = sbn.notification.extras
+                val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                    ?: extras.getCharSequence(Notification.EXTRA_TEXT)
+                    ?: return@launch
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+                if (source == NotificationSource.KAKAO_TALK && title !in paymentChannelTitles) return@launch
+                val text = listOfNotNull(title, body.toString()).distinct().joinToString("\n")
                 app.paymentImporter.receive(
                     source = sbn.packageName,
                     deliveryKey = "${sbn.key}:${sbn.postTime}",
                     receivedAt = sbn.postTime,
                     text = text,
-                    excludedKeywords = app.excludedKeywords.first(),
+                    excludedKeywords = settings.excludedKeywords,
+                    requireReview = source == NotificationSource.KAKAO_TALK,
                 )
             } catch (error: CancellationException) {
                 throw error
@@ -48,6 +47,8 @@ class PaymentNotificationListener : NotificationListenerService() {
             }
         }
     }
+
+    private val paymentChannelTitles = setOf("카카오페이", "네이버페이", "Npay", "신한카드", "신한 SOL페이")
 
     override fun onDestroy() {
         scope.cancel()

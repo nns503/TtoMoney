@@ -5,6 +5,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
+import android.content.ClipData
+import android.content.ClipboardManager
+import java.time.LocalDate
+import java.time.ZoneId
 import java.io.File
 import androidx.core.view.WindowCompat
 import org.junit.Assert.assertFalse
@@ -28,6 +32,39 @@ class LedgerFlowTest {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         bitmap.recycle()
+    }
+
+    @Test fun pastedPaymentPreviewCanLinkToAnExistingExpense() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()
+        }
+        val target = "붙여넣기 테스트"
+        val description = "$target, 지출 12,345원, 미분류, 직접 입력"
+        val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
+        fun putClipboard(merchant: String) = compose.runOnIdle {
+            compose.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                ClipData.newPlainText("결제", "카드 승인 12,345원\n$today\n가맹점: $merchant")
+            )
+        }
+        compose.onNodeWithContentDescription("기록 추가").performClick()
+        putClipboard(target)
+        compose.onNodeWithText("결제 문구 붙여넣기").performClick()
+        field("금액").assertTextContains("12345")
+        field("내용").assertTextContains(target)
+        compose.onNodeWithText("저장").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("기록 추가").performClick()
+        putClipboard("별칭")
+        compose.onNodeWithText("결제 문구 붙여넣기").performClick()
+        field("내용").assertTextContains("별칭")
+        compose.onNodeWithText("저장").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("같은 결제인가요?").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("$target 12,345에 연결").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("기존 거래에 연결했어요.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithContentDescription(description).assertCountEquals(1)
+        compose.onNodeWithText("별칭").assertDoesNotExist()
+        compose.onNodeWithContentDescription(description).performClick()
+        compose.onNodeWithText("삭제").performClick()
     }
 
     @Test fun createEditUndoAndThemeSurviveActivityRecreation() {

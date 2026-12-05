@@ -16,7 +16,12 @@ class LedgerRepository(private val dao: LedgerDao, val photoStore: PhotoStore) {
         photoStore.cleanExcept(existing.flatMap { it.photos }.toSet())
     }
 
-    suspend fun save(input: EntryInput, original: LedgerEntry?, photos: List<DraftPhoto>) {
+    suspend fun save(
+        input: EntryInput,
+        original: LedgerEntry?,
+        photos: List<DraftPhoto>,
+        commit: suspend (LedgerEntry) -> Boolean = { dao.save(it); true },
+    ): Boolean {
         require(EntryValidation.validate(input).isValid)
         require(photos.size <= PhotoStore.MAX_PHOTOS)
         val imported = mutableListOf<String>()
@@ -33,14 +38,18 @@ class LedgerRepository(private val dao: LedgerDao, val photoStore: PhotoStore) {
                 title = input.title.trim(),
                 memo = input.memo,
                 photos = names,
-            ).let { if (original == null) it else it.copy(id = original.id, createdAt = original.createdAt, automatic = original.automatic) }
+            ).let { if (original == null) it else it.copy(id = original.id, createdAt = original.createdAt, automatic = original.automatic, updatedAt = System.currentTimeMillis()) }
             // Finish committing and cleaning up together even if the activity leaves during save.
-            withContext(NonCancellable) {
-                dao.save(entry)
-                committed = true
+            return withContext(NonCancellable) {
+                committed = commit(entry)
+                if (!committed) {
+                    photoStore.remove(imported)
+                    return@withContext false
+                }
                 // A failed file cleanup must not turn a committed record into an apparent save failure.
                 // Unreferenced files are retried on the next launch.
                 runCatching { photoStore.remove(original?.photos.orEmpty().filterNot(names::contains)) }
+                true
             }
         } catch (error: Exception) {
             if (!committed) withContext(NonCancellable) { photoStore.remove(imported) }

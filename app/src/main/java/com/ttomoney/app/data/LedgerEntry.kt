@@ -1,18 +1,13 @@
 package com.ttomoney.app.data
 
-import androidx.room.Entity
-import androidx.room.ColumnInfo
-import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import java.time.LocalDate
 import java.util.UUID
-import org.json.JSONArray
 
 enum class EntryKind(val label: String) { EXPENSE("지출"), INCOME("수입") }
 
-@Entity(tableName = "entries")
 data class LedgerEntry(
-    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val kind: EntryKind,
     val amount: Long,
     val date: LocalDate,
@@ -21,7 +16,8 @@ data class LedgerEntry(
     val memo: String = "",
     val photos: List<String> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
-    @ColumnInfo(defaultValue = "0") val automatic: Boolean = false,
+    val automatic: Boolean = false,
+    val updatedAt: Long = createdAt,
 ) {
     val displayTitle: String get() = title.ifBlank { "내용 없음" }
 }
@@ -31,11 +27,6 @@ class LedgerConverters {
     @TypeConverter fun longToDate(value: Long): LocalDate = LocalDate.ofEpochDay(value)
     @TypeConverter fun kindToString(kind: EntryKind): String = kind.name
     @TypeConverter fun stringToKind(value: String): EntryKind = EntryKind.valueOf(value)
-    @TypeConverter fun photosToString(photos: List<String>): String = JSONArray(photos).toString()
-    @TypeConverter fun stringToPhotos(value: String): List<String> {
-        val array = JSONArray(value)
-        return List(array.length()) { array.getString(it) }
-    }
 }
 
 data class EntryInput(

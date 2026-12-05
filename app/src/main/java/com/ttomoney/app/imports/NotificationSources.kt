@@ -1,0 +1,19 @@
+package com.ttomoney.app.imports
+
+internal enum class NotificationSource(val packageName: String, val label: String) {
+    SOL_PAY("com.shcard.smartpay", "신한 SOL페이"),
+    NAVER_PAY("com.naverfin.payapp", "네이버페이"),
+    KAKAO_PAY("com.kakaopay.app", "카카오페이"),
+    KAKAO_TALK("com.kakao.talk", "카카오톡 결제 알림"),
+    ;
+
+    companion object {
+        fun find(packageName: String) = entries.firstOrNull { it.packageName == packageName }
+    }
+}
+
+data class AutomaticImportSettings(
+    val enabled: Boolean = false,
+    val selectedPackages: Set<String> = emptySet(),
+    val excludedKeywords: Set<String> = emptySet(),
+)

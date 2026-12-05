@@ -4,11 +4,17 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.ttomoney.app.data.EntryInput
+import com.ttomoney.app.data.EntryKind
+import com.ttomoney.app.data.ImportConfirmation
+import com.ttomoney.app.data.LedgerEntry
+import com.ttomoney.imports.PaymentTextParser
 import com.ttomoney.app.data.ImportState
 import com.ttomoney.app.data.LedgerDatabase
 import com.ttomoney.app.data.PaymentImporter
 import com.ttomoney.app.data.ledgerMigration1To2
+import com.ttomoney.app.data.ledgerMigration2To3
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -31,7 +37,7 @@ class PaymentImportTest {
     private val approval = "카드 승인 5,800원 · 누적 128,000원\n2026/12/05\n가맹점: 오후커피"
 
     @Before fun setup() {
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LedgerDatabase::class.java).build()
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LedgerDatabase::class.java).addCallback(LedgerDatabase.seed).build()
         importer = PaymentImporter(db)
     }
 
@@ -91,6 +97,93 @@ class PaymentImportTest {
         assertEquals(5800L, db.ledgerDao().getEntries().single().amount)
     }
 
+    @Test fun approvalReferenceLinksAcrossSourcesEvenWithDifferentMerchantNames() = runBlocking {
+        val identified = "$approval\n결제수단: 신한카드 (1234)\n승인번호: 00012345"
+        val first = requireNotNull(importer.receive("card", "1", receivedAt, identified, emptySet()))
+        val second = importer.receive("pay", "2", receivedAt, identified.replace("오후커피", "오후커피 주문"), emptySet())
+        assertEquals(ImportState.LINKED, second?.state)
+        assertEquals(first.entryId, second?.entryId)
+        val differentApproval = importer.receive("pay", "3", receivedAt, identified.replace("00012345", "00012346"), emptySet())
+        assertEquals(ImportState.REVIEW, differentApproval?.state)
+        assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun editingPastedDateChecksDuplicatesAtCommitAndLeavingPreviewWritesNothing() = runBlocking {
+        val original = requireNotNull(importer.receive("card", "1", receivedAt, approval, emptySet()))
+        val draft = requireNotNull(importer.paste("다른 이름 5,800원 승인"))
+        assertNull(db.importDao().find(draft.id))
+        val entry = LedgerEntry(kind = EntryKind.EXPENSE, amount = 5800, date = LocalDate.of(2026, 12, 5))
+        val result = importer.saveCandidate(draft, entry, rememberCategory = false, allowSeparate = false)
+        assertEquals(original.entryId, (result as ImportConfirmation.Compare).entries.single().id)
+        assertEquals(true, importer.link(draft, requireNotNull(original.entryId), entry.date, entry.amount))
+        assertEquals(ImportState.LINKED, db.importDao().find(draft.id)?.state)
+        assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun excludedCandidateCanBeReopenedWithoutCreatingATransaction() = runBlocking {
+        val candidate = requireNotNull(importer.receive("card", "1", receivedAt, approval, setOf("커피")))
+        importer.reopen(candidate.id)
+        assertEquals(ImportState.REVIEW, db.importDao().find(candidate.id)?.state)
+        assertEquals(0, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun acknowledgedMerchantRuleFollowsCategoryRenameAndStopsWhenArchived() = runBlocking {
+        val first = requireNotNull(importer.receive("chat", "1", receivedAt, approval, emptySet(), requireReview = true))
+        assertEquals(ImportState.REVIEW, first.state)
+        val ledger = db.ledgerDao()
+        val entry = LedgerEntry(kind = EntryKind.EXPENSE, amount = 5800, date = LocalDate.of(2026, 12, 5),
+            category = "카페", title = "오후커피")
+        assertEquals(true, importer.confirm(first, entry, rememberCategory = true))
+        val category = requireNotNull(db.ledgerStorage().findCategory("카페"))
+        assertEquals(true, ledger.renameCategory(category.id, "커피"))
+        importer.receive("card", "2", receivedAt, approval.replace("5,800원", "6,800원"), emptySet())
+        assertEquals(setOf("커피"), ledger.getEntries().map { it.category }.toSet())
+        ledger.archiveCategory(category.id)
+        importer.receive("card", "3", receivedAt, approval.replace("5,800원", "7,800원"), emptySet())
+        assertEquals("미분류", ledger.getEntries().single { it.amount == 7800L }.category)
+    }
+
+    @Test fun parsesCompactCardAndExplicitPayFields() {
+        val compact = PaymentTextParser.parse("[신한카드] 1234 홍*동님 승인 5,800원 일시불 12/05 12:04 오후커피 누적 128,000원", "2026-12-05")
+        assertEquals(5800L, compact?.amount)
+        assertEquals("오후커피", compact?.merchant)
+        assertEquals("2026-12-05", compact?.date)
+        val pay = PaymentTextParser.parse("결제 완료\n결제금액: ₩5,800\n결제일: 2026년 12월 5일\n결제처: 오후커피")
+        assertEquals(5800L, pay?.amount)
+        assertEquals("2026-12-05", pay?.date)
+        assertEquals(true, pay?.eligibleForAutomaticEntry)
+        assertNull(PaymentTextParser.parse("결제 인증 번호가 아닌 인증코드 123456"))
+    }
+
+    @Test fun upgradeFromVersionTwoKeepsCandidateAndAutomaticEntry() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val name = "payment-migration-v2-test.db"
+        context.deleteDatabase(name)
+        context.openOrCreateDatabase(name, 0, null).use { old ->
+            old.execSQL("""CREATE TABLE entries (id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL,
+                amount INTEGER NOT NULL, date INTEGER NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL,
+                memo TEXT NOT NULL, photos TEXT NOT NULL, createdAt INTEGER NOT NULL, automatic INTEGER NOT NULL)""")
+            old.execSQL("""CREATE TABLE import_candidates (
+                id TEXT NOT NULL PRIMARY KEY, source TEXT NOT NULL, amount INTEGER, date TEXT,
+                merchant TEXT, state TEXT NOT NULL, reason TEXT, entryId TEXT,
+                createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)""")
+            old.execSQL("INSERT INTO entries VALUES ('old','EXPENSE',7800,20790,'나의 분류','점심','','[]',1,1)")
+            old.execSQL("INSERT INTO import_candidates VALUES ('old-candidate','card',7800,'2026-12-02','점심','RECORDED',NULL,'old',1,2)")
+            old.version = 2
+        }
+        val migrated = Room.databaseBuilder(context, LedgerDatabase::class.java, name)
+            .addMigrations(ledgerMigration1To2, ledgerMigration2To3).addCallback(LedgerDatabase.seed).build()
+        try {
+            val entry = migrated.ledgerDao().getEntries().single()
+            assertEquals("나의 분류", entry.category)
+            assertEquals(true, entry.automatic)
+            assertEquals(entry.id, migrated.importDao().find("old-candidate")?.entryId)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun upgradePreservesExistingLedgerAndAddsImportStorage() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val name = "payment-migration-test.db"
@@ -103,7 +196,7 @@ class PaymentImportTest {
             old.version = 1
         }
         val migrated = Room.databaseBuilder(context, LedgerDatabase::class.java, name)
-            .addMigrations(ledgerMigration1To2).build()
+            .addMigrations(ledgerMigration1To2, ledgerMigration2To3).addCallback(LedgerDatabase.seed).build()
         try {
             val existing = migrated.ledgerDao().getEntries().single()
             assertEquals("previous", existing.id)

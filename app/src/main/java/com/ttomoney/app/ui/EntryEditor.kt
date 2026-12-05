@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,12 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ttomoney.app.data.EntryKind
+import com.ttomoney.app.data.LedgerEntry
 import com.ttomoney.app.data.PhotoStore
 import java.time.LocalDate
 
@@ -58,11 +65,12 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val input = editor.input
+    val categories by model.categories.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PhotoStore.MAX_PHOTOS)) {
         model.attach(it)
     }
     fun chooseDate() {
-        val current = runCatching { LocalDate.parse(input.date) }.getOrDefault(LocalDate.now())
+        val current = runCatching { LocalDate.parse(input.date) }.getOrElse { LocalDate.now(java.time.ZoneId.of("Asia/Seoul")) }
         DatePickerDialog(context, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert, { _, year, month, day ->
             model.updateInput(input.copy(date = LocalDate.of(year, month + 1, day).toString()))
         }, current.year, current.monthValue - 1, current.dayOfMonth).show()
@@ -80,7 +88,7 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                 ) {
                     TextButton(onClick = model::closeEditor, enabled = !editor.saving) { Text("취소") }
                     Text(if (editor.original == null) "기록하기" else "기록 수정", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = model::save, enabled = !editor.saving) {
+                    TextButton(onClick = { model.save() }, enabled = !editor.saving) {
                         if (editor.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("저장")
                     }
                 }
@@ -89,8 +97,8 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (editor.original == null && editor.candidateId == null) {
-                        TextButton(enabled = editor.photos.isEmpty() && !editor.saving, onClick = {
+                    if (editor.original == null && editor.candidate == null) {
+                        TextButton(enabled = !editor.saving, onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             val clip = clipboard?.primaryClip
                             model.pastePayment(if (clip != null && clip.itemCount > 0) {
@@ -98,9 +106,8 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                             } else "")
                         }) { Text("결제 문구 붙여넣기") }
                     }
-                    if (editor.candidateId != null) {
-                        Text("기존 기록과 비교한 뒤 새 거래로 저장해 주세요.",
-                            style = MaterialTheme.typography.bodySmall)
+                    if (editor.candidate != null) {
+                        Text(editor.candidate.reason.orEmpty(), style = MaterialTheme.typography.bodySmall)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EntryKind.entries.forEach { kind ->
@@ -134,11 +141,19 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                             Text("분류 : ${input.category}")
                         }
                         DropdownMenu(expanded = categoryOpen, onDismissRequest = { categoryOpen = false }) {
-                            listOf("미분류", "식비", "카페", "교통", "생활", "쇼핑", "문화", "급여", "기타").forEach { category ->
+                            (listOf("미분류") + categories.map { it.name } + input.category).distinct().forEach { category ->
                                 DropdownMenuItem(text = { Text(category) }, onClick = {
                                     model.updateInput(input.copy(category = category)); categoryOpen = false
                                 })
                             }
+                        }
+                    }
+                    if (editor.candidate?.merchant != null && input.category != "미분류" && input.kind == EntryKind.EXPENSE) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(editor.rememberCategory, model::setRememberCategory,
+                                enabled = !editor.saving,
+                                modifier = Modifier.semantics { contentDescription = "같은 가맹점 분류 기억" })
+                            Text("같은 가맹점의 분류 기억", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     OutlinedTextField(
@@ -153,7 +168,7 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                         label = { Text("메모") }, minLines = 2, maxLines = 5,
                         enabled = !editor.saving, modifier = Modifier.fillMaxWidth(),
                     )
-                    if (editor.candidateId == null) {
+                    Column {
                         Text("사진 ${editor.photos.size}/${PhotoStore.MAX_PHOTOS}", style = MaterialTheme.typography.labelMedium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(editor.photos) { index, photo ->
@@ -177,4 +192,24 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
             }
         }
     }
+}
+
+@Composable
+internal fun DuplicatePaymentDialog(entries: List<LedgerEntry>, model: LedgerViewModel) {
+    AlertDialog(
+        onDismissRequest = model::dismissDuplicates,
+        title = { Text("같은 결제인가요?") },
+        text = {
+            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                Text("같은 날짜와 금액의 지출이 있어요.")
+                entries.forEach { entry ->
+                    TextButton(onClick = { model.link(entry) }) {
+                        Text("${entry.displayTitle} ${money(entry.amount)}에 연결")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { model.save(separate = true) }) { Text("별도 거래 저장") } },
+        dismissButton = { TextButton(onClick = model::dismissDuplicates) { Text("닫기") } },
+    )
 }
