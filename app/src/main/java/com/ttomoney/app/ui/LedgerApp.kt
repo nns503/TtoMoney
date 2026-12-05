@@ -1,0 +1,449 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.ttomoney.app.ui
+
+import android.app.DatePickerDialog
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ttomoney.app.data.DraftPhoto
+import com.ttomoney.app.data.EntryKind
+import com.ttomoney.app.data.LedgerEntry
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+
+internal fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(value)
+internal fun signed(entry: LedgerEntry) = (if (entry.kind == EntryKind.INCOME) "+" else "−") + money(entry.amount)
+
+@Composable
+fun LedgerApp(model: LedgerViewModel) {
+    val dark by model.darkMode.collectAsStateWithLifecycle()
+    val colors = if (dark) darkColorScheme(
+        primary = Color(0xFFBAD1BC), onPrimary = Color(0xFF1B2B20),
+        primaryContainer = Color(0xFF334B38), onPrimaryContainer = Color(0xFFD4E8D5),
+        secondary = Color(0xFFBAD1BC), onSecondary = Color(0xFF1B2B20),
+        secondaryContainer = Color(0xFF334B38), onSecondaryContainer = Color(0xFFD4E8D5),
+        background = Color(0xFF191C1A), surface = Color(0xFF191C1A),
+        surfaceVariant = Color(0xFF252C27), onSurfaceVariant = Color(0xFFADB8B0),
+        onSurface = Color(0xFFE4EAE4), outlineVariant = Color(0xFF3C483F),
+    ) else lightColorScheme(
+        primary = Color(0xFF47634A), onPrimary = Color.White,
+        primaryContainer = Color(0xFFE5EDE4), onPrimaryContainer = Color(0xFF2B4430),
+        secondary = Color(0xFF47634A), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE5EDE4), onSecondaryContainer = Color(0xFF2B4430),
+        background = Color.White, surface = Color.White,
+        surfaceVariant = Color(0xFFF6F8F6), onSurfaceVariant = Color(0xFF667169),
+        onSurface = Color(0xFF171B18), outlineVariant = Color(0xFFE8EDE9),
+    )
+    MaterialTheme(colorScheme = colors) { LedgerContent(model, dark) }
+}
+
+@Composable
+private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
+    val entries by model.entries.collectAsStateWithLifecycle()
+    val ready by model.ready.collectAsStateWithLifecycle()
+    val error by model.loadError.collectAsStateWithLifecycle()
+    val editor by model.editor.collectAsStateWithLifecycle()
+    val selectedEntry by model.selected.collectAsStateWithLifecycle()
+    val pendingImports by model.pendingImports.collectAsStateWithLifecycle()
+    val importEnabled by model.importEnabled.collectAsStateWithLifecycle()
+    val excludedKeywords by model.excludedKeywords.collectAsStateWithLifecycle()
+    val failedImport by model.failedImport.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf("내역") }
+    var periodName by rememberSaveable { mutableStateOf(LedgerPeriod.MONTH.name) }
+    val period = LedgerPeriod.valueOf(periodName)
+    val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
+    var anchorText by rememberSaveable { mutableStateOf(today.toString()) }
+    var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
+    val anchor = LocalDate.parse(anchorText)
+    val selectedDate = LocalDate.parse(selectedText)
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val showCalendarReturn by remember { derivedStateOf { listState.firstVisibleItemIndex >= 4 } }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var jumpTo by remember { mutableStateOf<LocalDate?>(null) }
+    var previewPhoto by remember { mutableStateOf<String?>(null) }
+    var showImportSettings by rememberSaveable { mutableStateOf(false) }
+    var excludedKeyword by rememberSaveable { mutableStateOf("") }
+    var comparing by remember { mutableStateOf<com.ttomoney.app.data.ImportCandidate?>(null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var hasNotificationAccess by remember(context) {
+        mutableStateOf(context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context))
+    }
+    DisposableEffect(lifecycle, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasNotificationAccess = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val visible = remember(entries, period, anchor) {
+        entries.filter { it.date >= period.start(anchor) && it.date < period.endExclusive(anchor) }
+    }
+    val groups = remember(visible, calendar, selectedDate, period, anchor) {
+        val mapped = visible.groupBy { it.date }.toMutableMap()
+        if (calendar && selectedDate >= period.start(anchor) && selectedDate < period.endExclusive(anchor)) {
+            mapped.putIfAbsent(selectedDate, emptyList())
+        }
+        mapped.toSortedMap(compareByDescending { it })
+    }
+    LaunchedEffect(jumpTo, groups) {
+        val target = jumpTo ?: return@LaunchedEffect
+        var index = if (calendar) 4 else 3
+        for ((date, rows) in groups) {
+            if (date == target) { listState.animateScrollToItem(index); break }
+            index += 1 + maxOf(1, rows.size)
+        }
+        jumpTo = null
+    }
+    LaunchedEffect(model) {
+        model.effects.collectLatest { effect ->
+            when (effect) {
+                is LedgerEffect.Message -> snackbar.showSnackbar(effect.text)
+                is LedgerEffect.Deleted -> {
+                    var undoRequested = false
+                    try {
+                        val result = snackbar.showSnackbar("내역을 삭제했어요.", "실행 취소", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) {
+                            undoRequested = true
+                            model.undoDelete(effect.entry)
+                        }
+                    } finally {
+                        if (!undoRequested) model.finishDelete(effect.entry)
+                    }
+                }
+            }
+        }
+    }
+    fun resetPosition() { scope.launch { listState.scrollToItem(0) } }
+    fun chooseDate() {
+        DatePickerDialog(context, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert, { _, year, month, day ->
+            val chosen = LocalDate.of(year, month + 1, day)
+            anchorText = chosen.toString(); selectedText = chosen.toString(); resetPosition()
+        }, anchor.year, anchor.monthValue - 1, anchor.dayOfMonth).show()
+    }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                listOf("내역" to Icons.Outlined.AccountBalanceWallet, "확인함" to Icons.Outlined.Inbox, "설정" to Icons.Outlined.Tune).forEach { (name, icon) ->
+                    NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(icon, null) }, label = { Text(name, fontSize = 11.sp) })
+                }
+            }
+        },
+        floatingActionButton = {
+            if (tab == "내역" && ready) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (calendar && showCalendarReturn) {
+                        FilledTonalButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) { Text("달력으로", fontSize = 12.sp) }
+                    }
+                    FloatingActionButton(onClick = { model.openEditor() }, shape = CircleShape) { Icon(Icons.Outlined.Add, "기록 추가") }
+                }
+            }
+        },
+    ) { insets ->
+        when (tab) {
+            "설정" -> Column(Modifier.padding(insets).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                Text("또머니", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 28.dp), fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("설정", fontSize = 16.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("화면 모드", fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(!dark, onClick = { model.setDarkMode(false) }, label = { Text("라이트", fontSize = 11.sp) })
+                        FilterChip(dark, onClick = { model.setDarkMode(true) }, label = { Text("다크", fontSize = 11.sp) })
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                TextButton(onClick = { showImportSettings = !showImportSettings }) { Text("자동 입력 설정") }
+                if (showImportSettings) {
+                    Text("검증 중인 알림 형식 · 신한 SOL페이", fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("결제 알림 자동 등록")
+                        Switch(importEnabled, onCheckedChange = { model.setImportEnabled(it) },
+                            modifier = Modifier.semantics { contentDescription = "결제 알림 자동 등록" })
+                    }
+                    if (!hasNotificationAccess) {
+                        Text("자동 등록을 쓰려면 Android에서 또머니의 알림 접근을 허용해 주세요.", fontSize = 12.sp)
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }) { Text("알림 접근 설정 열기") }
+                    }
+                    if (failedImport) Text("저장하지 못한 알림이 있었어요. 내역을 확인해 주세요.",
+                        color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    Text("제외 키워드")
+                    excludedKeywords.sorted().forEach { keyword ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(keyword, Modifier.weight(1f))
+                            TextButton(onClick = { model.setExcludedKeyword(keyword, false) }) { Text("삭제") }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = excludedKeyword, onValueChange = { excludedKeyword = it.take(40) },
+                            label = { Text("예: 충전") }, singleLine = true, modifier = Modifier.weight(1f))
+                        TextButton(enabled = excludedKeyword.isNotBlank(), onClick = {
+                            model.setExcludedKeyword(excludedKeyword, true)
+                            excludedKeyword = ""
+                        }) { Text("추가") }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                }
+                Text("기록과 사진은 이 기기에 저장돼요.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            "확인함" -> LazyColumn(Modifier.padding(insets), contentPadding = PaddingValues(16.dp)) {
+                item { Text("확인함", fontSize = 20.sp, fontWeight = FontWeight.Medium) }
+                if (pendingImports.isEmpty()) item {
+                    Text("확인할 내역이 없어요.", Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(pendingImports, key = { it.id }) { candidate ->
+                    ListItem(
+                        headlineContent = { Text(candidate.merchant ?: "결제 알림") },
+                        supportingContent = { Text(candidate.reason.orEmpty()) },
+                        trailingContent = { candidate.amount?.let { Text(money(it)) } },
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { model.exclude(candidate) }) { Text("제외") }
+                        TextButton(onClick = {
+                            val matches = entries.any {
+                                it.kind == EntryKind.EXPENSE && it.amount == candidate.amount && it.date.toString() == candidate.date
+                            }
+                            if (matches) comparing = candidate else model.review(candidate)
+                        }) { Text("확인") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+            else -> when {
+                error != null -> Column(Modifier.padding(insets).padding(24.dp)) {
+                    Text(requireNotNull(error)); Button(onClick = model::load) { Text("다시 시도") }
+                }
+                !ready -> Box(Modifier.padding(insets).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.padding(insets).fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 156.dp),
+                ) {
+                    item(key = "period") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { val next = period.shift(anchor, -1); anchorText = next.toString(); selectedText = next.toString(); resetPosition() }) { Icon(Icons.Outlined.ChevronLeft, "이전 기간") }
+                            Text(period.title(anchor), Modifier.weight(1f).clickable(onClick = ::chooseDate).padding(vertical = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1)
+                            IconButton(onClick = { val next = period.shift(anchor, 1); anchorText = next.toString(); selectedText = next.toString(); resetPosition() }) { Icon(Icons.Outlined.ChevronRight, "다음 기간") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LedgerPeriod.entries.forEach { option ->
+                                FilterChip(
+                                    selected = period == option,
+                                    onClick = { periodName = option.name; anchorText = selectedText; resetPosition() },
+                                    label = { Text(option.label, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    item(key = "totals") {
+                        Totals(visible)
+                    }
+                    item(key = "view") {
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${visible.size}건의 내역", fontSize = 12.sp)
+                                TextButton(onClick = { anchorText = today.toString(); selectedText = today.toString(); resetPosition() }) { Text("오늘로", fontSize = 11.sp) }
+                            }
+                            Row {
+                                TextButton(onClick = { calendar = false; resetPosition() }) { Text("목록", fontSize = 12.sp, fontWeight = if (!calendar) FontWeight.Bold else FontWeight.Normal) }
+                                TextButton(onClick = { calendar = true; resetPosition() }) { Text("달력", fontSize = 12.sp, fontWeight = if (calendar) FontWeight.Bold else FontWeight.Normal) }
+                            }
+                        }
+                    }
+                    if (calendar) item(key = "calendar") {
+                        CalendarGrid(period, anchor, selectedDate, entries,
+                            onDay = { selectedText = it.toString(); if (period == LedgerPeriod.DAY) anchorText = it.toString(); jumpTo = it },
+                            onMonth = { anchorText = it.toString(); selectedText = it.toString(); periodName = LedgerPeriod.MONTH.name; resetPosition() },
+                        )
+                    }
+                    if (groups.isEmpty()) item(key = "empty") {
+                        Text("이 기간에는 기록이 없어요.", Modifier.fillMaxWidth().padding(vertical = 36.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    groups.forEach { (date, rows) ->
+                        item(key = "day:$date") {
+                            Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(date.format(DateTimeFormatter.ofPattern(if (period == LedgerPeriod.MONTH) "d일 E요일" else "M월 d일 E요일", Locale.KOREAN)), fontSize = 12.sp)
+                                val expense = rows.filter { it.kind == EntryKind.EXPENSE }.sumOf { it.amount }
+                                val income = rows.filter { it.kind == EntryKind.INCOME }.sumOf { it.amount }
+                                Text(listOfNotNull(if (income > 0) "수입 ${money(income)}" else null, if (expense > 0) "지출 ${money(expense)}" else null).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider()
+                        }
+                        if (rows.isEmpty()) item(key = "empty:$date") { Text("이날은 기록이 없어요.", Modifier.padding(vertical = 24.dp), fontSize = 12.sp) }
+                        items(rows, key = { it.id }) { entry -> EntryRow(entry, onClick = { model.select(entry) }) }
+                    }
+                }
+            }
+        }
+    }
+    editor?.let { EntryEditor(it, model) }
+    comparing?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { comparing = null },
+            title = { Text("같은 결제인가요?") },
+            text = {
+                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    Text(listOfNotNull(candidate.merchant, candidate.amount?.let(::money), candidate.date).joinToString(" · "))
+                    entries.filter {
+                        it.kind == EntryKind.EXPENSE && it.amount == candidate.amount && it.date.toString() == candidate.date
+                    }.forEach { entry ->
+                        TextButton(onClick = { comparing = null; model.link(candidate, entry) }) {
+                            Text("${entry.displayTitle} ${money(entry.amount)}에 연결")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { comparing = null; model.review(candidate) }) { Text("별도 거래") }
+            },
+            dismissButton = { TextButton(onClick = { comparing = null }) { Text("닫기") } },
+        )
+    }
+    selectedEntry?.let { entry ->
+        ModalBottomSheet(onDismissRequest = { model.select(null) }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(entry.displayTitle, fontSize = 23.sp, fontWeight = FontWeight.Medium)
+                Text(signed(entry), fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                Text("${entry.date} · ${entry.category}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (entry.automatic) "자동 입력" else "직접 입력", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider()
+                Text("메모 · 나만 보기", fontSize = 12.sp)
+                Text(entry.memo.ifBlank { "메모가 없어요." })
+                if (entry.photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(entry.photos) { name -> PhotoThumbnail(DraftPhoto(storedName = name), model.photoStore, onClick = { previewPhoto = name }) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { model.delete(entry) }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { model.openEditor(entry) }) { Text("수정") }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+    previewPhoto?.let { name ->
+        Dialog(onDismissRequest = { previewPhoto = null }) {
+            Surface(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    PhotoThumbnail(DraftPhoto(storedName = name), model.photoStore, Modifier.fillMaxWidth().height(420.dp), contentScale = ContentScale.Fit)
+                    TextButton(onClick = { previewPhoto = null }, modifier = Modifier.align(Alignment.End)) { Text("닫기") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Totals(entries: List<LedgerEntry>) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+        EntryKind.entries.reversed().forEach { kind ->
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(kind.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money(entries.filter { it.kind == kind }.sumOf { it.amount }), Modifier.fillMaxWidth(), textAlign = TextAlign.End, fontSize = 24.sp, fontWeight = FontWeight.Medium, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 24.sp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(entry: LedgerEntry, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp).semantics(mergeDescendants = true) {
+        contentDescription = "${entry.displayTitle}, ${entry.kind.label} ${money(entry.amount)}원, ${entry.category}, ${if (entry.automatic) "자동 입력" else "직접 입력"}"
+    }) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(entry.category, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOfNotNull(if (entry.automatic) "자동" else "수동", if (entry.memo.isNotBlank()) "메모" else null, if (entry.photos.isNotEmpty()) "사진" else null).forEach {
+                    Text(it, Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(entry.displayTitle, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text(signed(entry), fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
+        HorizontalDivider(Modifier.padding(top = 9.dp))
+    }
+}
+
+@Composable
+private fun CalendarGrid(
+    period: LedgerPeriod, anchor: LocalDate, selected: LocalDate, entries: List<LedgerEntry>,
+    onDay: (LocalDate) -> Unit, onMonth: (LocalDate) -> Unit,
+) {
+    if (period == LedgerPeriod.YEAR) {
+        (1..12).chunked(4).forEach { months ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                months.forEach { month ->
+                    TextButton(onClick = { onMonth(LocalDate.of(anchor.year, month, 1)) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text("${month}월", fontSize = 12.sp) }
+                }
+            }
+        }
+    } else {
+        val start = if (period == LedgerPeriod.MONTH) anchor.withDayOfMonth(1) else LedgerPeriod.WEEK.start(anchor)
+        val leading = if (period == LedgerPeriod.MONTH) start.dayOfWeek.value - 1 else 0
+        val length = if (period == LedgerPeriod.MONTH) start.lengthOfMonth() else 7
+        Row(Modifier.fillMaxWidth()) { listOf("월", "화", "수", "목", "금", "토", "일").forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        val cells = List<LocalDate?>(leading) { null } + List(length) { start.plusDays(it.toLong()) }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                (week + List(7 - week.size) { null }).forEach { date ->
+                    if (date == null) Spacer(Modifier.weight(1f)) else Column(
+                        Modifier.weight(1f).heightIn(min = 44.dp)
+                            .background(if (date == selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { onDay(date) }.padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(date.dayOfMonth.toString(), fontSize = 12.sp)
+                        val expense = entries.filter { it.date == date && it.kind == EntryKind.EXPENSE }.sumOf { it.amount }
+                        if (expense > 0) Text(if (expense >= 10000) "−${String.format(Locale.KOREA, "%.1f", expense / 10000.0)}만" else "−${money(expense)}", fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
