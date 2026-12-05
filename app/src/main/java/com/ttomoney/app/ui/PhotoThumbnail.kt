@@ -40,7 +40,8 @@ fun PhotoThumbnail(
                     ?: context.contentResolver.openInputStream(requireNotNull(photo.uri))
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 stream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                val options = BitmapFactory.Options()
+                // A new Options instance starts with inSampleSize = 0.
+                val options = BitmapFactory.Options().apply { inSampleSize = 1 }
                 while (bounds.outWidth / options.inSampleSize > 800 || bounds.outHeight / options.inSampleSize > 800) {
                     options.inSampleSize *= 2
                 }

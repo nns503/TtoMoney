@@ -290,7 +290,10 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         Dialog(onDismissRequest = { previewPhoto = null }) {
             Surface(shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    PhotoThumbnail(DraftPhoto(storedName = name), model.photoStore, Modifier.fillMaxWidth().height(420.dp), contentScale = ContentScale.Fit)
+                    PhotoThumbnail(
+                        DraftPhoto(storedName = name), model.photoStore, Modifier.fillMaxWidth().height(420.dp),
+                        description = "확대된 첨부 사진", contentScale = ContentScale.Fit,
+                    )
                     TextButton(onClick = { previewPhoto = null }, modifier = Modifier.align(Alignment.End)) { Text("닫기") }
                 }
             }

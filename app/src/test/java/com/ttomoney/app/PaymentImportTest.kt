@@ -155,6 +155,72 @@ class PaymentImportTest {
         assertNull(PaymentTextParser.parse("결제 인증 번호가 아닌 인증코드 123456"))
     }
 
+    @Test fun shortDateUsesSeoulDayAndStaleOrInvalidDatesStayInReview() = runBlocking {
+        val justAfterNewYearInSeoul = Instant.parse("2026-12-31T15:03:00Z").toEpochMilli()
+        val current = importer.receive("card", "current", justAfterNewYearInSeoul,
+            approval.replace("2026/12/05", "01/01"), emptySet())
+        val stale = importer.receive("card", "stale", justAfterNewYearInSeoul,
+            approval.replace("2026/12/05", "12/31"), emptySet())
+        val impossible = importer.receive("card", "impossible", justAfterNewYearInSeoul,
+            approval.replace("2026/12/05", "2027/02/29"), emptySet())
+        assertEquals(ImportState.RECORDED, current?.state)
+        assertEquals("2027-01-01", current?.date)
+        assertEquals(ImportState.REVIEW, stale?.state)
+        assertEquals(ImportState.REVIEW, impossible?.state)
+        assertNull(stale?.date)
+        assertNull(impossible?.date)
+        assertEquals(LocalDate.of(2027, 1, 1), db.ledgerDao().getEntries().single().date)
+    }
+
+    @Test fun removingExclusionAffectsNewDeliveriesButDoesNotReplayHistory() = runBlocking {
+        val raw = approval.replace("오후커피", "TRAFFIC 가맹점")
+        val old = importer.receive("card", "before-rule", receivedAt, raw, emptySet())
+        val excluded = importer.receive("card", "rule-active", receivedAt, raw, setOf("traffic"))
+        val replay = importer.receive("card", "rule-active", receivedAt, raw, emptySet())
+        val new = importer.receive("card", "after-removal", receivedAt, raw.replace("5,800원", "7,800원"), emptySet())
+        assertEquals(ImportState.RECORDED, old?.state)
+        assertEquals(ImportState.EXCLUDED, excluded?.state)
+        assertEquals(excluded, replay)
+        assertEquals(ImportState.RECORDED, new?.state)
+        assertEquals(setOf(5800L, 7800L), db.ledgerDao().getEntries().map { it.amount }.toSet())
+    }
+
+    @Test fun twoConcurrentConfirmationsCanWriteOnlyOneTransaction() = runBlocking {
+        val candidate = requireNotNull(importer.receive("chat", "race", receivedAt, approval, emptySet(), requireReview = true))
+        val first = LedgerEntry(kind = EntryKind.EXPENSE, amount = 5800, date = LocalDate.of(2026, 12, 5), title = "첫 저장")
+        val second = first.copy(id = "second", title = "두 번째 저장")
+        val results = listOf(first, second).map { entry ->
+            async { importer.saveCandidate(candidate, entry, rememberCategory = false, allowSeparate = true) }
+        }.awaitAll()
+        assertEquals(1, results.count { it == ImportConfirmation.Saved })
+        assertEquals(1, results.count { it == ImportConfirmation.AlreadyProcessed })
+        val saved = db.ledgerDao().getEntries().single()
+        assertEquals(saved.id, db.importDao().find(candidate.id)?.entryId)
+        assertEquals(5800L, saved.amount)
+    }
+
+    @Test fun sameAmountIncomeOrPreviousDayDoesNotBlockNewExpense() = runBlocking {
+        val date = LocalDate.of(2026, 12, 5)
+        val ledger = db.ledgerDao()
+        ledger.save(LedgerEntry(kind = EntryKind.INCOME, amount = 5800, date = date))
+        ledger.save(LedgerEntry(kind = EntryKind.EXPENSE, amount = 5800, date = date.minusDays(1)))
+        val fresh = importer.receive("card", "new-expense", receivedAt, approval, emptySet())
+        assertEquals(ImportState.RECORDED, fresh?.state)
+        assertEquals(3, ledger.getEntries().size)
+        assertEquals(fresh?.entryId, ledger.matchingExpenses(date.toEpochDay(), 5800).single().id)
+    }
+
+    @Test fun linkingRejectsATargetEditedWhileTheComparisonWasOpen() = runBlocking {
+        val original = requireNotNull(importer.receive("card", "existing", receivedAt, approval, emptySet()))
+        val duplicate = requireNotNull(importer.receive("pay", "duplicate", receivedAt, approval, emptySet()))
+        val ledger = db.ledgerDao()
+        val entry = ledger.getEntries().single()
+        ledger.save(entry.copy(amount = 6800))
+        assertFalse(importer.link(duplicate.id, requireNotNull(original.entryId)))
+        assertEquals(ImportState.REVIEW, db.importDao().find(duplicate.id)?.state)
+        assertEquals(6800L, ledger.getEntries().single().amount)
+    }
+
     @Test fun upgradeFromVersionTwoKeepsCandidateAndAutomaticEntry() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val name = "payment-migration-v2-test.db"

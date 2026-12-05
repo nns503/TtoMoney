@@ -1,0 +1,136 @@
+package com.ttomoney.app
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ttomoney.app.data.EntryKind
+import com.ttomoney.app.data.LedgerEntry
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LedgerScenarioTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val app get() = compose.activity.application as TtoMoneyApplication
+    private val today get() = LocalDate.now(ZoneId.of("Asia/Seoul"))
+    private val seededEntries = mutableListOf<String>()
+
+    @After fun removeFixtures() = runBlocking {
+        val ledger = app.database.ledgerDao()
+        seededEntries.forEach { ledger.delete(it) }
+    }
+
+    private fun seed(entry: LedgerEntry) {
+        seededEntries.add(entry.id)
+        runBlocking { app.database.ledgerDao().save(entry) }
+    }
+
+    private fun waitForText(text: String) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForLedger() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
+
+    @Test fun previousMonthHasSeparateTotalsAndTodayRestoresTheCurrentMonth() {
+        val current = today.withDayOfMonth(1)
+        val lastDayOfPreviousMonth = current.minusDays(1)
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 42100, date = lastDayOfPreviousMonth, title = "전월 지출"))
+        seed(LedgerEntry(kind = EntryKind.INCOME, amount = 75600, date = lastDayOfPreviousMonth, title = "전월 수입"))
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1100, date = current, title = "당월 지출"))
+        waitForLedger()
+
+        compose.onNodeWithContentDescription("이전 기간").performClick()
+        waitForText("2건의 내역")
+        compose.onNodeWithText("75,600").assertIsDisplayed()
+        compose.onNodeWithText("42,100").assertIsDisplayed()
+        compose.onNodeWithText("당월 지출").assertDoesNotExist()
+        compose.onNodeWithText("오늘로").performClick()
+        waitForText("1건의 내역")
+        compose.onNodeWithText("1,100").assertIsDisplayed()
+        compose.onNodeWithText("전월 지출").assertDoesNotExist()
+    }
+
+    @Test fun calendarJumpsToEarlyDateAndReturnKeepsCalendarInWeeklyView() {
+        val month = today.withDayOfMonth(1)
+        for (day in 4..18) {
+            seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1700, date = month.withDayOfMonth(day),
+                title = if (day == 4) "달력 이동 대상" else "달력 테스트 $day"))
+        }
+        waitForLedger()
+        compose.onNodeWithText("달력").performClick()
+        compose.onNodeWithText("4").performClick()
+        waitForText("달력 이동 대상")
+        compose.onNodeWithText("달력 이동 대상").assertIsDisplayed()
+        compose.onNodeWithText("달력으로").performClick()
+        waitForText("주간")
+        compose.onNodeWithText("주간").performClick()
+        compose.onNodeWithText("월").assertIsDisplayed()
+    }
+
+    @Test fun invalidAmountCanBeCorrectedWithoutLosingTitleOrMemo() {
+        waitForLedger()
+        compose.onNodeWithContentDescription("기록 추가").performClick()
+        field("내용").performTextInput("입력 복구 테스트")
+        field("메모").performTextInput("유지할 메모")
+        field("금액").performTextInput("0")
+        compose.onNodeWithText("저장").performClick()
+        compose.onNodeWithText("1~999,999,999,999 사이의 정수 금액을 입력해 주세요.").assertExists()
+        field("내용").assertTextContains("입력 복구 테스트")
+        field("메모").assertTextContains("유지할 메모")
+
+        field("금액").performTextReplacement("7100")
+        compose.onNodeWithText("저장").performClick()
+        val description = "입력 복구 테스트, 지출 7,100원, 미분류, 직접 입력"
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+        val entry = runBlocking { app.database.ledgerDao().getEntries().single { it.title == "입력 복구 테스트" } }
+        seededEntries.add(entry.id)
+        compose.onNodeWithContentDescription(description).performClick()
+        compose.onNodeWithText("유지할 메모").assertIsDisplayed()
+    }
+
+    @Test fun dismissingBannerKeepsCandidateAndRestoringExclusionDoesNotChangeTotal() {
+        val original = LedgerEntry(kind = EntryKind.EXPENSE, amount = 6500, date = today, title = "확정 거래")
+        seed(original)
+        val source = "com.shcard.smartpay"
+        val candidate = runBlocking {
+            requireNotNull(app.paymentImporter.receive(
+                source = source, deliveryKey = "inbox-test-${original.id}", receivedAt = Instant.now().toEpochMilli(),
+                text = "카드 승인 6,500원\n$today\n가맹점: 확인 필요한 결제", excludedKeywords = emptySet(),
+            ))
+        }
+        try {
+            waitForText("확인할 내역 1건")
+            compose.onNodeWithText("닫기").performClick()
+            compose.onNodeWithText("확인할 내역 1건").assertDoesNotExist()
+            compose.onNodeWithText("6,500").assertIsDisplayed()
+            compose.onNodeWithText("확인함").performClick()
+            waitForText("대기 1")
+            compose.onNodeWithText("확인 필요한 결제").performClick()
+            compose.onNodeWithText("제외").performClick()
+            waitForText("제외 1")
+            compose.onNodeWithText("제외 1").performClick()
+            compose.onNodeWithText("확인 필요한 결제").performClick()
+            compose.onNodeWithText("확인함으로 복원").performClick()
+            waitForText("대기 1")
+            compose.onNodeWithText("내역").performClick()
+            waitForText("1건의 내역")
+            compose.onNodeWithText("6,500").assertIsDisplayed()
+        } finally {
+            runBlocking { app.paymentImporter.link(candidate.id, original.id) }
+        }
+    }
+}
