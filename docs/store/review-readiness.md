@@ -41,6 +41,6 @@ git subtree push --prefix=docs/store/site origin store-pages
 ## 이번 후보 빌드의 근거
 
 - Android API 35 에뮬레이터에서 UI 테스트 8개, JVM·Room 테스트 29개, Lint 오류 0개. 알림 접근 안내에서 취소한 경우 자동 등록이 꺼진 상태를 유지하고, 동의한 뒤 활성화되는 것을 확인했다.
-- Android Release AAB의 `bundletool validate`가 통과했다. 릴리스 매니페스트에 인터넷 권한이 없고, AAB의 네이티브 라이브러리 ELF와 AAB 설정의 16KB 정렬을 확인했다. AAB에서 만든 테스트 APK를 Android 15·16 에뮬레이터에 설치했다. Android 15에서 기록·합계·달력, Android 16에서 신규 설치·기록 재실행·앱 내 개인정보 안내를 확인했다. Android 16 기기의 실행 페이지 크기는 4KB였으며 16KB는 패키지 정렬 검사 결과다.
+- Android Release AAB의 `bundletool validate`가 통과했다. 릴리스 매니페스트에 인터넷 권한이 없고, AAB의 네이티브 라이브러리 ELF와 AAB 설정의 16KB 정렬을 확인했다. AAB에서 만든 테스트 APK를 Android 15·16 에뮬레이터에 설치했다. Android 15에서 기록·합계·달력, Android 16에서 신규 설치·기록 재실행·앱 내 개인정보 안내, 알림 동의 취소와 Android 시스템 권한 부여, 백그라운드의 합성 결제 자동 등록을 확인했다. Android 16 기기의 실행 페이지 크기는 4KB였으며 16KB는 패키지 정렬 검사 결과다.
 - iPhone 17 Pro·iOS 26.2에서 단위 테스트 5개와 UI 테스트 2개가 통과했다. iPhone용 Release 아카이브가 생성됐으며 내장 아이콘·개인정보 매니페스트·단축어 메타데이터를 확인했다.
 - 두 패키지는 스토어용 인증서·업로드 키로 서명하기 전이다. 이 환경의 Apple 코드 서명 인증서가 0개임을 확인했다. Google Play 업로드 키와 실제 콘솔 레코드·검토 상태는 확인 전이다.
