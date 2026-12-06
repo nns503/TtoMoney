@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
+import java.time.MonthDay
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -133,14 +134,23 @@ class PaymentImporter(private val database: LedgerDatabase) {
         }
     }
 
-    fun paste(text: String): ImportCandidate? {
+    fun paste(text: String, today: LocalDate = LocalDate.now(SEOUL)): ImportCandidate? {
         val parsed = PaymentTextParser.parse(text) ?: return null
-        val date = parseDate(parsed.date)
+        val explicit = parseDate(parsed.date)
+        val date = explicit ?: parsed.shortDate?.let { suggestDate(it, today) }
+        val reason = when {
+            parsed.amount == null && date == null -> "승인금액과 결제일을 확인해 주세요."
+            parsed.amount == null && explicit == null -> "승인금액을 확인해 주세요. 연도가 없어 날짜는 추정했어요."
+            parsed.amount == null -> "승인금액을 확인해 주세요."
+            date == null -> "결제일을 확인해 주세요."
+            explicit == null -> "문자에 연도가 없어 날짜를 추정했어요. 저장 전에 확인해 주세요."
+            else -> "가져올 내역을 확인해 주세요."
+        }
         return ImportCandidate(
             id = UUID.randomUUID().toString(), source = CLIPBOARD, amount = parsed.amount,
             date = date?.toString(), merchant = parsed.merchant, state = ImportState.REVIEW,
-            reason = "가져올 내역을 확인해 주세요.", createdAt = System.currentTimeMillis(),
-            approvalKey = approvalKey(parsed, date),
+            reason = reason, createdAt = System.currentTimeMillis(),
+            approvalKey = approvalKey(parsed, explicit),
         )
     }
 
@@ -223,6 +233,12 @@ class PaymentImporter(private val database: LedgerDatabase) {
 
     private fun parseDate(value: String?): LocalDate? =
         value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    private fun suggestDate(shortDate: String, today: LocalDate): LocalDate? {
+        val monthDay = runCatching { MonthDay.parse("--$shortDate") }.getOrNull() ?: return null
+        return sequenceOf(today.year, today.year - 1)
+            .filter(monthDay::isValidYear).map(monthDay::atYear).firstOrNull { it <= today }
+    }
 
     private fun approvalKey(parsed: ParsedPayment, date: LocalDate?): String? {
         val reference = parsed.approvalReference ?: return null

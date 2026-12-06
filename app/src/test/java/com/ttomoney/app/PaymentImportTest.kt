@@ -103,6 +103,34 @@ class PaymentImportTest {
         assertEquals(0, db.ledgerDao().getEntries().size)
     }
 
+    @Test fun multilineSamsungApprovalExtractsMerchantAndDoesNotUseTheCumulativeAmount() {
+        val message = "삼성1234승인 김*\n11,901원 일시불\n12/04 19:49 (주)샘플가맹점\n누적269,172원"
+        val parsed = PaymentTextParser.parse(message, "2026-12-04")
+        assertEquals(11901L, parsed?.amount)
+        assertEquals("(주)샘플가맹점", parsed?.merchant)
+        assertEquals("2026-12-04", parsed?.date)
+        assertEquals(true, parsed?.eligibleForAutomaticEntry)
+        val pasted = importer.paste(message.replace("\n", "\r\n"), LocalDate.of(2026, 12, 6))
+        assertEquals("(주)샘플가맹점", pasted?.merchant)
+        assertEquals("2026-12-04", pasted?.date)
+        assertEquals(11901L, pasted?.amount)
+        assertEquals(ImportState.REVIEW, pasted?.state)
+        assertEquals("(주)샘플가맹점", PaymentTextParser.parse(message.replace("\n누적", " 누적"))?.merchant)
+        assertNull(PaymentTextParser.parse(message.replace("11,901원 일시불", ""))?.amount)
+        assertNull(PaymentTextParser.parse(message.replace("11,901원 일시불", "11,901원 12,901원 일시불"))?.amount)
+    }
+
+    @Test fun clipboardSuggestsPreviousYearAcrossNewYearAndLeavesInvalidOrAmbiguousDatesBlank() {
+        val anchor = LocalDate.of(2027, 1, 1)
+        fun pasted(day: String) = importer.paste(approval.replace("2026/12/05", day), anchor)?.date
+        assertEquals("2026-12-31", pasted("12/31"))
+        assertEquals("2027-01-01", pasted("01/01"))
+        assertEquals("2025-12-31", pasted("2025/12/31"))
+        assertNull(pasted("02/30"))
+        assertNull(pasted("12/31\n01/01"))
+        assertNull(pasted("2026/02/30\n12/31"))
+    }
+
     @Test fun linkingACandidateDoesNotChangeTheExistingEntryOrTotal() = runBlocking {
         val entry = requireNotNull(importer.receive("card", "1", receivedAt, approval, emptySet()))
         val duplicate = requireNotNull(importer.receive("pay", "2", receivedAt, approval, emptySet()))
