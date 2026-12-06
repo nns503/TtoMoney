@@ -67,6 +67,19 @@ class LedgerPersistenceTest {
         assertEquals(listOf(entry), database.ledgerDao().getEntries())
     }
 
+    @Test fun bulkDeleteRemovesOnlyMatchingRowsAndTheirNotes() = runBlocking {
+        val dao = database.ledgerDao()
+        val day = LocalDate.of(2026, 11, 2)
+        val first = LedgerEntry(kind = EntryKind.EXPENSE, amount = 12000, date = day, memo = "삭제")
+        val second = first.copy(id = "another", amount = 2500)
+        val preserved = first.copy(id = "preserved", date = day.plusDays(1), memo = "유지")
+        listOf(first, second, preserved).forEach { dao.save(it) }
+        val note = requireNotNull(database.ledgerStorage().findEntry(first.id)?.contentId)
+        assertEquals(setOf(first.id, second.id), dao.deleteEntries(setOf(first.id, second.id, "missing")).map { it.id }.toSet())
+        assertNull(database.ledgerStorage().findContent(note))
+        assertEquals(listOf(preserved), dao.getEntries())
+    }
+
     @Test fun unreadablePhotoDoesNotOverwriteOriginalRecord() = runBlocking {
         val repository = LedgerRepository(database.ledgerDao(), PhotoStore(context))
         val original = LedgerEntry(kind = EntryKind.EXPENSE, amount = 28000, date = LocalDate.of(2026, 11, 2), memo = "기존 메모")

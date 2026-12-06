@@ -138,6 +138,16 @@ class LedgerDao(private val database: LedgerDatabase) {
         if (contentId != null) storage.deleteContent(contentId)
     }
 
+    suspend fun deleteEntries(ids: Set<String>): List<LedgerEntry> = database.withTransaction {
+        ids.chunked(500).flatMap { batch ->
+            val matched = storage.findEntries(batch)
+            storage.deleteEntries(batch)
+            val contents = matched.mapNotNull { it.entry.contentId }
+            if (contents.isNotEmpty()) storage.deleteContents(contents)
+            matched.map(StoredEntry::toEntry)
+        }
+    }
+
     suspend fun restore(entry: LedgerEntry) = database.withTransaction {
         if (storage.findEntry(entry.id) == null) save(entry)
     }

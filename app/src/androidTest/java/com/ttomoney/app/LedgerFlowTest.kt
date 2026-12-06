@@ -96,6 +96,7 @@ class LedgerFlowTest {
             compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("설정").performClick()
+        compose.onNodeWithText("화면 모드").performClick()
         compose.onNodeWithText("라이트").performClick()
         compose.onNodeWithText("내역").performClick()
         compose.onNodeWithContentDescription("기록 추가").performClick()
@@ -120,6 +121,7 @@ class LedgerFlowTest {
         compose.onNodeWithText("실행 취소").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("동네마트, 지출 30,000원, 미분류, 직접 입력").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("설정").performClick()
+        compose.onNodeWithText("화면 모드").performClick()
         compose.onNodeWithText("다크").performClick()
         compose.waitForIdle()
         compose.activityRule.scenario.recreate()

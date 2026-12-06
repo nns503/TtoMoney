@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -20,50 +21,53 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ttomoney.app.imports.NotificationSource
 import com.ttomoney.app.data.EntryKind
+import com.ttomoney.app.data.LedgerEntry
 import com.ttomoney.imports.ParsedPayment
 
 @Composable
-internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificationAccess: Boolean, modifier: Modifier) {
+internal fun LedgerSettings(
+    model: LedgerViewModel,
+    dark: Boolean,
+    hasNotificationAccess: Boolean,
+    entries: List<LedgerEntry>,
+    entriesReady: Boolean,
+    onDelete: (LedgerDeletion) -> Unit,
+    modifier: Modifier,
+) {
     var showImports by rememberSaveable { mutableStateOf(false) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var privacyLinkError by remember { mutableStateOf(false) }
+    var showTheme by rememberSaveable { mutableStateOf(false) }
+    var showDelete by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = LedgerSpace.gutter)) {
-        Text(
-            "또머니",
-            Modifier.fillMaxWidth().padding(top = LedgerSpace.section, bottom = LedgerSpace.section),
-            fontSize = 32.sp,
-            lineHeight = 40.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
+        LedgerWordmark()
         Text("설정", style = LedgerType.section)
-        Row(
-            Modifier.fillMaxWidth().padding(top = LedgerSpace.related, bottom = LedgerSpace.related),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row),
-        ) {
-            Text("화면 모드", Modifier.weight(1f), style = LedgerType.title)
+        SettingsRow("화면 모드", detail = if (dark) "다크 모드 사용 중" else "라이트 모드 사용 중",
+            expanded = showTheme, onClick = { showTheme = !showTheme })
+        if (showTheme) {
             LedgerChoices(
                 labels = listOf("라이트", "다크"),
                 selectedIndex = if (dark) 1 else 0,
                 onSelect = { model.setDarkMode(it == 1) },
-                modifier = Modifier.weight(1.25f),
+                modifier = Modifier.fillMaxWidth().padding(bottom = LedgerSpace.related),
             )
         }
         HorizontalDivider()
@@ -81,6 +85,10 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
         HorizontalDivider()
         BackupImportSettings(model)
         HorizontalDivider()
+        SettingsRow("기록 삭제", expanded = showDelete, detail = "날짜, 월 또는 전체 거래", enabled = entriesReady,
+            onClick = { showDelete = !showDelete })
+        if (showDelete) LedgerDeletionSettings(entries, dark, onDelete)
+        HorizontalDivider()
         SettingsRow("개인정보 처리 안내", detail = "기록과 사진은 이 기기에 저장돼요.",
             onClick = { showPrivacy = true })
         Spacer(Modifier.height(LedgerSpace.gutter))
@@ -94,7 +102,7 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
                     Text("수입·지출, 분류, 메모와 직접 선택한 사진은 가계부 표시를 위해 기기에 저장해요.")
                     Text(IMPORT_DISCLOSURE)
                     Text("설정에서 자동 등록을 끄거나 Android 설정에서 또머니의 알림 접근을 해제할 수 있어요.")
-                    Text("개별 거래는 상세에서 삭제할 수 있어요. 전체 데이터는 Android 앱 설정에서 저장공간을 지우면 삭제돼요.")
+                    Text("기록은 거래 상세, 내역 목록 또는 설정의 기록 삭제에서 삭제할 수 있어요.")
                     TextButton(onClick = {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nns503.github.io/TtoMoney/#privacy"))
                         try {
@@ -108,6 +116,26 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
             },
             confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("닫기") } },
         )
+    }
+}
+
+@Composable
+private fun LedgerWordmark() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().padding(vertical = LedgerSpace.section),
+        horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(38.dp)) {
+            val unit = size.width / 42f
+            fun mark(left: Float, top: Float, width: Float, height: Float) {
+                drawRoundRect(color, Offset(left * unit, top * unit), Size(width * unit, height * unit),
+                    CornerRadius(2.5f * unit))
+            }
+            mark(5f, 16f, 12f, 11f)
+            mark(24f, 5f, 12f, 22f)
+            mark(5f, 31f, 31f, 5f)
+        }
+        Text("또머니", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
     }
 }
 
@@ -150,8 +178,10 @@ private fun BackupImportSettings(model: LedgerViewModel) {
         uri?.let(model::inspectBackup)
     }
     var pickerError by remember { mutableStateOf(false) }
-    SettingsRow(
-        "편한가계부 백업 가져오기",
+    var showSources by rememberSaveable { mutableStateOf(false) }
+    SettingsRow("백업 가져오기", expanded = showSources, onClick = { showSources = !showSources })
+    if (showSources) SettingsRow(
+        "편한가계부",
         enabled = state == BackupImportState.Idle,
         detail = "Android에서 내보낸 SQLite 백업을 선택해 주세요.",
         onClick = {

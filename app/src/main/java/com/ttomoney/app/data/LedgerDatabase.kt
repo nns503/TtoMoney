@@ -27,6 +27,9 @@ interface LedgerStorage {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun findEntry(id: String): EntryRow?
 
+    @Query(ENTRY_QUERY + " WHERE e.id IN (:ids)")
+    suspend fun findEntries(ids: List<String>): List<StoredEntry>
+
     @Query("SELECT id FROM entries")
     suspend fun getEntryIds(): List<String>
 
@@ -40,6 +43,8 @@ interface LedgerStorage {
     @Upsert suspend fun saveContent(content: ContentRow)
     @Query("DELETE FROM contents WHERE id = :id") suspend fun deleteContent(id: String)
     @Query("DELETE FROM entries WHERE id = :id") suspend fun deleteEntry(id: String)
+    @Query("DELETE FROM entries WHERE id IN (:ids)") suspend fun deleteEntries(ids: List<String>)
+    @Query("DELETE FROM contents WHERE id IN (:ids)") suspend fun deleteContents(ids: List<String>)
 
     @Query("SELECT * FROM entry_categories WHERE archived = 0 ORDER BY name, id")
     fun observeCategories(): Flow<List<EntryCategory>>

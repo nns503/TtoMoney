@@ -59,10 +59,19 @@ class LedgerRepository(private val dao: LedgerDao, val photoStore: PhotoStore) {
     }
 
     suspend fun delete(entry: LedgerEntry) = dao.delete(entry.id)
+    suspend fun deleteEntries(ids: Set<String>): Int = withContext(NonCancellable) {
+        val deleted = dao.deleteEntries(ids)
+        val photos = deleted.flatMap { it.photos }
+        if (photos.isNotEmpty()) runCatching { removeUnusedPhotos(photos) }
+        deleted.size
+    }
+
     suspend fun restore(entry: LedgerEntry) { dao.restore(entry) }
 
-    suspend fun finishDelete(entry: LedgerEntry) {
+    suspend fun finishDelete(entry: LedgerEntry) = removeUnusedPhotos(entry.photos)
+
+    private suspend fun removeUnusedPhotos(photos: List<String>) {
         val used = dao.getEntries().flatMap { it.photos }.toSet()
-        photoStore.remove(entry.photos.filterNot(used::contains))
+        photoStore.remove(photos.filterNot(used::contains))
     }
 }

@@ -339,6 +339,19 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         }
     }
 
+    suspend fun deleteEntries(ids: Set<String>): Boolean {
+        return try {
+            val removed = repository.deleteEntries(ids)
+            events.send(LedgerEffect.Message(if (removed > 0) "${removed}건을 삭제했어요." else "삭제할 기록이 없어요."))
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            events.send(LedgerEffect.Message("삭제하지 못했어요. 다시 시도해 주세요."))
+            false
+        }
+    }
+
     fun undoDelete(entry: LedgerEntry) = viewModelScope.launch {
         try {
             repository.restore(entry)

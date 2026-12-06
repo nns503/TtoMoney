@@ -48,6 +48,7 @@ class LedgerScenarioTest {
         waitForLedger()
         compose.onNodeWithText("홈").assertIsSelected()
         compose.onNodeWithText("이번 달").assertIsDisplayed()
+        waitForText("−3,750")
         waitForText("3,750")
         compose.onNodeWithText("홈 테스트 결제").assertIsDisplayed()
         compose.onNodeWithText("오늘 내역").performClick()
@@ -78,7 +79,7 @@ class LedgerScenarioTest {
         compose.onNodeWithText("전월 지출").assertDoesNotExist()
     }
 
-    @Test fun calendarJumpsToEarlyDateAndReturnKeepsCalendarInWeeklyView() {
+    @Test fun calendarReplacesTheListAndOpensOnlyTheChosenDay() {
         val month = today.withDayOfMonth(1)
         for (day in 4..18) {
             seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1700, date = month.withDayOfMonth(day),
@@ -87,13 +88,52 @@ class LedgerScenarioTest {
         waitForLedger()
         compose.onNodeWithText("내역").performClick()
         compose.onNodeWithText("달력").performClick()
+        compose.onNodeWithText("달력 이동 대상").assertDoesNotExist()
         compose.onNodeWithText("4").performClick()
         waitForText("달력 이동 대상")
         compose.onNodeWithText("달력 이동 대상").assertIsDisplayed()
-        compose.onNodeWithText("달력으로").performClick()
+        compose.onNodeWithContentDescription("Close sheet").performClick()
         waitForText("주간")
         compose.onNodeWithText("주간").performClick()
         compose.onNodeWithText("월").assertIsDisplayed()
+    }
+
+    @Test fun longPressDeletionConfirmsBeforeRemovingOnlyTheSelectedRecords() {
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1200, date = today, title = "선택할 기록"))
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1400, date = today, title = "남길 기록"))
+        waitForLedger()
+        compose.onNodeWithText("내역").performClick()
+        waitForText("2건의 내역")
+        compose.onNodeWithText("선택할 기록").performTouchInput { longClick() }
+        compose.onNodeWithText("1건 삭제").performClick()
+        compose.onNodeWithText("1건을 삭제할까요?").assertIsDisplayed()
+        compose.onNodeWithText("삭제").performClick()
+        waitForText("1건의 내역")
+        compose.onNodeWithText("남길 기록").assertIsDisplayed()
+        compose.onNodeWithText("선택할 기록").assertDoesNotExist()
+    }
+
+    @Test fun settingsCanPreviewScopedDeletionAndStatisticsUseConfirmedRecords() {
+        val thisMonth = today.withDayOfMonth(1)
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1100, date = thisMonth, category = "교통"))
+        seed(LedgerEntry(kind = EntryKind.INCOME, amount = 4900, date = thisMonth))
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 900, date = thisMonth.minusDays(1), category = "식비"))
+        waitForLedger()
+        compose.onNodeWithText("통계").performClick()
+        waitForText("+3,800")
+        compose.onNodeWithContentDescription("이전 달 통계").performClick()
+        waitForText("−900")
+        compose.onNodeWithText("설정").performClick()
+        compose.onNodeWithText("기록 삭제").performClick()
+        compose.onNodeWithText("특정 월").performClick()
+        compose.onNodeWithText("삭제 범위 확인").performClick()
+        compose.onNodeWithText("2건을 삭제할까요?").assertIsDisplayed()
+        compose.onNodeWithText("취소").performClick()
+        compose.onNodeWithText("전체").performClick()
+        compose.onNodeWithText("삭제 범위 확인").performClick()
+        compose.onNodeWithText("3건을 삭제할까요?").assertIsDisplayed()
+        compose.onNodeWithText("취소").performClick()
+        org.junit.Assert.assertEquals(3, runBlocking { app.database.ledgerDao().getEntries().size })
     }
 
     @Test fun invalidAmountCanBeCorrectedWithoutLosingTitleOrMemo() {
