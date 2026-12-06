@@ -372,7 +372,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 Text("${entry.date} · ${entry.category}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (entry.automatic) "자동 입력" else "직접 입력", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
-                Text("메모 · 나만 보기", fontSize = 12.sp)
+                Text("메모", fontSize = 12.sp)
                 Text(entry.memo.ifBlank { "메모가 없어요." })
                 if (entry.photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(entry.photos) { name -> PhotoThumbnail(DraftPhoto(storedName = name), model.photoStore, onClick = { previewPhoto = name }) }
