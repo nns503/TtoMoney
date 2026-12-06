@@ -79,23 +79,37 @@ class LedgerScenarioTest {
         compose.onNodeWithText("전월 지출").assertDoesNotExist()
     }
 
-    @Test fun calendarReplacesTheListAndOpensOnlyTheChosenDay() {
+    @Test fun calendarExpandsInHistoryAndJumpsToASelectedDay() {
         val month = today.withDayOfMonth(1)
-        for (day in 4..18) {
-            seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1700, date = month.withDayOfMonth(day),
-                title = if (day == 4) "달력 이동 대상" else "달력 테스트 $day"))
+        val target = month.withDayOfMonth(if (today.dayOfMonth < 15) 23 else 4)
+        for (day in 1 until month.lengthOfMonth()) {
+            val date = month.withDayOfMonth(day)
+            seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1700, date = date,
+                title = if (date == target) "달력 이동 대상" else "달력 테스트 $day"))
         }
         waitForLedger()
         compose.onNodeWithText("내역").performClick()
-        compose.onNodeWithText("달력").performClick()
-        compose.onNodeWithText("달력 이동 대상").assertDoesNotExist()
-        compose.onNodeWithText("4").performClick()
+        compose.onNodeWithContentDescription(today.toString()).assertIsSelected()
+        compose.onNodeWithContentDescription(target.toString()).assertDoesNotExist()
+
+        compose.onNodeWithText("달력 펼치기").performClick()
+        compose.onNodeWithContentDescription(target.toString()).performClick()
         waitForText("달력 이동 대상")
         compose.onNodeWithText("달력 이동 대상").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Close sheet").performClick()
-        waitForText("주간")
+        compose.onNodeWithText("달력 접기").assertIsNotDisplayed()
+
+        compose.onNodeWithText("맨 위로").performClick()
+        compose.onNodeWithText("달력 접기").performClick()
+        compose.onNodeWithContentDescription(target.toString()).assertIsSelected()
+
         compose.onNodeWithText("주간").performClick()
-        compose.onNodeWithText("월").assertIsDisplayed()
+        compose.onNodeWithText("달력 펼치기").assertIsDisplayed()
+        compose.onNodeWithText("${target.year}년 ${target.monthValue}월").performClick()
+        compose.onNodeWithText("이동할 월 선택").assertIsDisplayed()
+        val otherMonth = if (month.monthValue == 1) 2 else month.monthValue - 1
+        compose.onNodeWithText("${otherMonth}월").performClick()
+        compose.onNodeWithText("${month.year}년 ${otherMonth}월").assertIsDisplayed()
+        compose.onNodeWithText("월간").assertIsSelected()
     }
 
     @Test fun longPressDeletionConfirmsBeforeRemovingOnlyTheSelectedRecords() {

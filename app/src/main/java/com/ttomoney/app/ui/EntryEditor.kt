@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -46,6 +49,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +80,10 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val input = editor.input
+    val formScroll = rememberScrollState()
+    LaunchedEffect(editor.errors) {
+        if (editor.errors.amount != null || editor.errors.date != null) formScroll.animateScrollTo(0)
+    }
     val categories by model.categories.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PhotoStore.MAX_PHOTOS)) {
         model.attach(it)
@@ -90,8 +98,34 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
         onDismissRequest = model::closeEditor,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Scaffold { insets ->
-            Column(Modifier.fillMaxSize().padding(insets)) {
+        Scaffold(
+            bottomBar = {
+                Surface {
+                    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+                        HorizontalDivider()
+                        editor.saveError?.let {
+                            Text(
+                                it, Modifier.padding(horizontal = LedgerSpace.gutter),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Button(
+                            onClick = { model.save() },
+                            enabled = !editor.saving,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related)
+                                .heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            if (editor.saving) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else Text("저장", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            },
+        ) { insets ->
+            Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related),
                     verticalAlignment = Alignment.CenterVertically,
@@ -103,15 +137,10 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                         style = LedgerType.section,
                     )
                     TextButton(onClick = model::closeEditor, enabled = !editor.saving) { Text("취소") }
-                    Button(onClick = { model.save() }, enabled = !editor.saving, shape = RoundedCornerShape(12.dp)) {
-                        if (editor.saving) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                        } else Text("저장")
-                    }
                 }
                 HorizontalDivider()
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = LedgerSpace.gutter),
+                    Modifier.weight(1f).verticalScroll(formScroll).padding(horizontal = LedgerSpace.gutter),
                     verticalArrangement = Arrangement.spacedBy(LedgerSpace.row),
                 ) {
                     if (editor.original == null && editor.candidate == null) {
@@ -204,7 +233,6 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                             Text("사진 선택")
                         }
                     }
-                    editor.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     Spacer(Modifier.size(LedgerSpace.section))
                 }
             }

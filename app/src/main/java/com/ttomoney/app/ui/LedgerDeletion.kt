@@ -3,7 +3,6 @@ package com.ttomoney.app.ui
 import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -12,15 +11,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import com.ttomoney.app.data.LedgerEntry
 import java.time.LocalDate
@@ -110,30 +103,14 @@ internal fun LedgerDeletionSettings(entries: List<LedgerEntry>, dark: Boolean, o
         }) { Text("삭제 범위 확인") }
     }
     if (monthPicker) {
-        var year by rememberSaveable { mutableIntStateOf(anchor.year) }
-        AlertDialog(
-            onDismissRequest = { monthPicker = false },
-            title = { Text("삭제할 월 선택") },
-            text = {
-                Column {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { year-- }) { Icon(Icons.Outlined.ChevronLeft, "이전 해") }
-                        Text("${year}년", Modifier.weight(1f))
-                        IconButton(onClick = { year++ }) { Icon(Icons.Outlined.ChevronRight, "다음 해") }
-                    }
-                    (1..12).chunked(3).forEach { months ->
-                        Row(Modifier.fillMaxWidth()) {
-                            months.forEach { month ->
-                                TextButton(modifier = Modifier.weight(1f), onClick = {
-                                    dateText = LocalDate.of(year, month, 1).toString()
-                                    monthPicker = false
-                                }) { Text("${month}월") }
-                            }
-                        }
-                    }
-                }
+        LedgerMonthPicker(
+            initialYear = anchor.year,
+            title = "삭제할 월 선택",
+            onDismiss = { monthPicker = false },
+            onMonth = {
+                dateText = it.toString()
+                monthPicker = false
             },
-            confirmButton = { TextButton(onClick = { monthPicker = false }) { Text("취소") } },
         )
     }
 }

@@ -57,6 +57,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 
+private const val HistoryHeaderItems = 4
+
 internal fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(value)
 internal fun signed(entry: LedgerEntry) = (if (entry.kind == EntryKind.INCOME) "+" else "−") + money(entry.amount)
 
@@ -103,12 +105,14 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
     val anchor = LocalDate.parse(anchorText)
     val selectedDate = LocalDate.parse(selectedText)
-    var calendar by rememberSaveable { mutableStateOf(false) }
+    var calendarExpanded by rememberSaveable { mutableStateOf(false) }
+    var showMonthPicker by rememberSaveable { mutableStateOf(false) }
+    var focusedDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var jumpDay by remember { mutableStateOf<LocalDate?>(null) }
     val listState = rememberLazyListState()
     val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 2 } }
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var calendarDay by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeletion by remember { mutableStateOf<LedgerDeletion?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -134,7 +138,21 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     val visible = remember(entries, period, anchor) {
         entries.filter { it.date >= period.start(anchor) && it.date < period.endExclusive(anchor) }
     }
-    val groups = remember(visible) { visible.groupBy { it.date }.toSortedMap(compareByDescending { it }) }
+    val groups = remember(visible, focusedDay) {
+        val dates = visible.groupBy { it.date }.toMutableMap()
+        focusedDay?.let { dates.putIfAbsent(LocalDate.parse(it), emptyList()) }
+        dates.toSortedMap(compareByDescending { it })
+    }
+    LaunchedEffect(jumpDay, groups) {
+        val day = jumpDay ?: return@LaunchedEffect
+        if (day in groups) {
+            val precedingItems = groups.entries.takeWhile { it.key != day }.sumOf { (_, rows) ->
+                1 + rows.size.coerceAtLeast(1)
+            }
+            listState.scrollToItem(HistoryHeaderItems + precedingItems)
+            jumpDay = null
+        }
+    }
     val selectedVisible = remember(selectedIds, visible) {
         val ids = selectedIds.toHashSet()
         visible.mapNotNull { it.id.takeIf(ids::contains) }.toSet()
@@ -164,10 +182,27 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         }
     }
     fun resetPosition() { scope.launch { listState.scrollToItem(0) } }
+    fun openPeriod(date: LocalDate, range: LedgerPeriod = period) {
+        anchorText = date.toString()
+        selectedText = anchorText
+        periodName = range.name
+        focusedDay = null
+        jumpDay = null
+        clearSelection()
+        resetPosition()
+    }
+    fun jumpToDay(date: LocalDate) {
+        if (date < period.start(anchor) || date >= period.endExclusive(anchor)) {
+            anchorText = date.toString()
+            clearSelection()
+        }
+        selectedText = date.toString()
+        focusedDay = selectedText
+        jumpDay = date
+    }
     fun chooseDate() {
         DatePickerDialog(context, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert, { _, year, month, day ->
-            val chosen = LocalDate.of(year, month + 1, day)
-            anchorText = chosen.toString(); selectedText = chosen.toString(); clearSelection(); resetPosition()
+            openPeriod(LocalDate.of(year, month + 1, day))
         }, anchor.year, anchor.monthValue - 1, anchor.dayOfMonth).show()
     }
     Scaffold(
@@ -179,7 +214,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                         Modifier.fillMaxWidth().padding(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (tab == "내역" && !calendar && !selecting && showScrollTop) {
+                        if (tab == "내역" && !selecting && showScrollTop) {
                             TextButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
                                 Icon(Icons.Outlined.ArrowUpward, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(LedgerSpace.tight))
@@ -263,12 +298,9 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     pendingCount = pendingImports.size,
                     onHistory = { tab = "내역" },
                     onToday = {
-                        anchorText = today.toString()
-                        selectedText = anchorText
-                        periodName = LedgerPeriod.DAY.name
-                        calendar = false
+                        calendarExpanded = false
                         tab = "내역"
-                        resetPosition()
+                        openPeriod(today, LedgerPeriod.DAY)
                     },
                     onInbox = { tab = "확인함" },
                     onEntry = model::select,
@@ -282,37 +314,53 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     item(key = "period") {
                         Row(Modifier.fillMaxWidth().padding(top = LedgerSpace.related), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(period.title(anchor), Modifier.clickable(onClick = ::chooseDate)
-                                    .padding(top = LedgerSpace.row, bottom = LedgerSpace.tight), style = LedgerType.section, maxLines = 2)
-                                if (period.start(anchor) != period.start(today) || (calendar && selectedDate != today)) {
-                                    TextButton(onClick = {
-                                        anchorText = today.toString(); selectedText = anchorText; clearSelection(); resetPosition()
-                                    }, contentPadding = PaddingValues(0.dp)) { Text("오늘로", style = LedgerType.caption) }
+                                Text(
+                                    period.title(anchor),
+                                    Modifier.clickable(
+                                        onClickLabel = if (period == LedgerPeriod.DAY) "날짜 선택" else "월 선택",
+                                    ) { if (period == LedgerPeriod.DAY) chooseDate() else showMonthPicker = true }
+                                        .heightIn(min = LedgerSpace.target)
+                                        .wrapContentHeight(Alignment.CenterVertically),
+                                    style = LedgerType.section,
+                                    maxLines = 2,
+                                )
+                                if (period.start(anchor) != period.start(today) || selectedDate != today) {
+                                    TextButton(
+                                        onClick = { openPeriod(today) }, contentPadding = PaddingValues(0.dp),
+                                    ) { Text("오늘로", style = LedgerType.caption) }
                                 }
                             }
                             var menuOpen by remember { mutableStateOf(false) }
-                            IconButton(onClick = {
-                                val next = period.shift(anchor, -1)
-                                anchorText = next.toString(); selectedText = anchorText; clearSelection(); resetPosition()
-                            }) { Icon(Icons.Outlined.ChevronLeft, "이전 기간") }
-                            IconButton(onClick = {
-                                val next = period.shift(anchor, 1)
-                                anchorText = next.toString(); selectedText = anchorText; clearSelection(); resetPosition()
-                            }) { Icon(Icons.Outlined.ChevronRight, "다음 기간") }
+                            IconButton(onClick = { openPeriod(period.shift(anchor, -1)) }) {
+                                Icon(Icons.Outlined.ChevronLeft, "이전 기간")
+                            }
+                            IconButton(onClick = { openPeriod(period.shift(anchor, 1)) }) {
+                                Icon(Icons.Outlined.ChevronRight, "다음 기간")
+                            }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "내역 메뉴") }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(text = { Text("이 기간 공유") },
                                         leadingIcon = { Icon(Icons.Outlined.Share, null) }, enabled = visible.isNotEmpty(),
                                         onClick = { menuOpen = false; sharePeriod = true; shareError = false })
-                                    if (!calendar) DropdownMenuItem(text = { Text("내역 선택") }, enabled = visible.isNotEmpty(),
+                                    DropdownMenuItem(text = { Text("내역 선택") }, enabled = visible.isNotEmpty(),
                                         leadingIcon = { Icon(Icons.Outlined.Checklist, null) },
                                         onClick = { menuOpen = false; selecting = true })
                                 }
                             }
                         }
                         LedgerChoices(LedgerPeriod.entries.map { it.label }, period.ordinal,
-                            onSelect = { periodName = LedgerPeriod.entries[it].name; anchorText = selectedText; clearSelection(); resetPosition() })
+                            onSelect = { openPeriod(selectedDate, LedgerPeriod.entries[it]) })
+                    }
+                    item(key = "calendar") {
+                        LedgerCalendar(
+                            anchor = selectedDate,
+                            entries = entries,
+                            expanded = calendarExpanded,
+                            onToggle = { calendarExpanded = !calendarExpanded },
+                            onMonth = if (period == LedgerPeriod.MONTH) null else ({ showMonthPicker = true }),
+                            onDay = ::jumpToDay,
+                        )
                     }
                     item(key = "totals") {
                         Totals(visible)
@@ -327,17 +375,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                             }
                         }
                     }
-                    item(key = "view") {
-                        LedgerChoices(listOf("목록", "달력"), if (calendar) 1 else 0,
-                            onSelect = { calendar = it == 1; clearSelection(); resetPosition() })
-                    }
-                    if (calendar) item(key = "calendar") {
-                        CalendarGrid(period, anchor, selectedDate, entries,
-                            onDay = { selectedText = it.toString(); calendarDay = selectedText },
-                            onMonth = { anchorText = it.toString(); selectedText = it.toString(); periodName = LedgerPeriod.MONTH.name; resetPosition() },
-                        )
-                    }
-                    if (!calendar) item(key = "count") {
+                    item(key = "count") {
                         Row(Modifier.fillMaxWidth().padding(vertical = LedgerSpace.related),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(if (selecting) "${selectedVisible.size}건 선택" else "${visible.size}건의 내역",
@@ -348,10 +386,10 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                             }) { Text(if (selectedVisible.size == visible.size) "선택 해제" else "이 기간 전체 선택") }
                         }
                     }
-                    if (!calendar && groups.isEmpty()) item(key = "empty") {
+                    if (groups.isEmpty()) item(key = "empty") {
                         Text("이 기간에는 기록이 없어요.", Modifier.fillMaxWidth().padding(vertical = 36.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!calendar) groups.forEach { (date, rows) ->
+                    groups.forEach { (date, rows) ->
                         item(key = "day:$date") {
                             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(date.format(DateTimeFormatter.ofPattern(if (period == LedgerPeriod.MONTH) "d일 E요일" else "M월 d일 E요일", Locale.KOREAN)),
@@ -361,6 +399,14 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                                 Text(listOfNotNull(if (income > 0) "수입 ${money(income)}" else null, if (expense > 0) "지출 ${money(expense)}" else null).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             HorizontalDivider()
+                        }
+                        if (rows.isEmpty()) item(key = "empty:$date") {
+                            Text(
+                                "이날은 기록이 없어요.",
+                                Modifier.padding(vertical = LedgerSpace.related),
+                                style = LedgerType.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         items(rows, key = { it.id }) { entry ->
                             EntryRow(entry, selecting = selecting, isSelected = entry.id in selectedVisible,
@@ -378,21 +424,16 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
             clearSelection()
         })
     }
-    if (tab == "내역") calendarDay?.let { value ->
-        val day = LocalDate.parse(value)
-        val dayEntries = remember(entries, day) { entries.filter { it.date == day } }
-        ModalBottomSheet(onDismissRequest = { calendarDay = null }) {
-            LazyColumn(contentPadding = PaddingValues(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related)) {
-                item {
-                    Text(day.format(DateTimeFormatter.ofPattern("M월 d일 E요일", Locale.KOREAN)), style = LedgerType.section)
-                    Totals(dayEntries)
-                    if (dayEntries.isEmpty()) Text("이날은 기록이 없어요.", Modifier.padding(bottom = LedgerSpace.section))
-                }
-                items(dayEntries, key = { it.id }) { entry ->
-                    EntryRow(entry, onClick = { calendarDay = null; model.select(entry) })
-                }
-            }
-        }
+    if (showMonthPicker && tab == "내역") {
+        LedgerMonthPicker(
+            initialYear = selectedDate.year,
+            title = "이동할 월 선택",
+            onDismiss = { showMonthPicker = false },
+            onMonth = {
+                showMonthPicker = false
+                openPeriod(it, LedgerPeriod.MONTH)
+            },
+        )
     }
     if (sharePeriod && tab == "내역") {
         val start = period.start(anchor)
@@ -624,66 +665,4 @@ private fun EntryRow(
         }
         HorizontalDivider()
     }
-}
-
-@Composable
-private fun CalendarGrid(
-    period: LedgerPeriod, anchor: LocalDate, selected: LocalDate, entries: List<LedgerEntry>,
-    onDay: (LocalDate) -> Unit, onMonth: (LocalDate) -> Unit,
-) {
-    if (period == LedgerPeriod.YEAR) {
-        val monthlyExpenses = remember(entries, anchor.year) {
-            entries.asSequence().filter { it.date.year == anchor.year && it.kind == EntryKind.EXPENSE }
-                .groupBy { it.date.monthValue }.mapValues { (_, rows) -> rows.sumOf { it.amount } }
-        }
-        (1..12).chunked(4).forEach { months ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                months.forEach { month ->
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 48.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
-                            .clickable { onMonth(LocalDate.of(anchor.year, month, 1)) }.padding(vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("${month}월", fontSize = 12.sp)
-                        monthlyExpenses[month]?.let { Text(compactExpense(it), fontSize = 10.sp, maxLines = 1) }
-                    }
-                }
-            }
-            if (months.last() < 12) Spacer(Modifier.height(4.dp))
-        }
-    } else {
-        val dailyExpenses = remember(entries) {
-            entries.filter { it.kind == EntryKind.EXPENSE }.groupBy { it.date }
-                .mapValues { (_, rows) -> rows.sumOf { it.amount } }
-        }
-        val start = if (period == LedgerPeriod.MONTH) anchor.withDayOfMonth(1) else LedgerPeriod.WEEK.start(anchor)
-        val leading = if (period == LedgerPeriod.MONTH) start.dayOfWeek.value - 1 else 0
-        val length = if (period == LedgerPeriod.MONTH) start.lengthOfMonth() else 7
-        Row(Modifier.fillMaxWidth()) { listOf("월", "화", "수", "목", "금", "토", "일").forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-        val cells = List<LocalDate?>(leading) { null } + List(length) { start.plusDays(it.toLong()) }
-        cells.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                (week + List(7 - week.size) { null }).forEach { date ->
-                    if (date == null) Spacer(Modifier.weight(1f)) else Column(
-                        Modifier.weight(1f).heightIn(min = 44.dp)
-                            .background(if (date == selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { onDay(date) }.padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(date.dayOfMonth.toString(), fontSize = 12.sp)
-                        dailyExpenses[date]?.let { Text(compactExpense(it), fontSize = 10.sp, maxLines = 1) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-private fun compactExpense(expense: Long): String = when {
-    expense >= 100_000_000 -> "−${String.format(Locale.KOREA, "%.1f", expense / 100_000_000.0)}억"
-    expense >= 10_000 -> "−${String.format(Locale.KOREA, "%.1f", expense / 10_000.0)}만"
-    else -> "−${money(expense)}"
 }

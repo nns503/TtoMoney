@@ -57,9 +57,7 @@ internal fun LedgerSettings(
     var showDelete by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = LedgerSpace.gutter)) {
-        LedgerWordmark()
-        Text("설정", style = LedgerType.section)
+        .padding(horizontal = LedgerSpace.gutter).padding(top = LedgerSpace.related)) {
         SettingsRow("화면 모드", detail = if (dark) "다크 모드 사용 중" else "라이트 모드 사용 중",
             expanded = showTheme, onClick = { showTheme = !showTheme })
         if (showTheme) {
@@ -91,7 +89,15 @@ internal fun LedgerSettings(
         HorizontalDivider()
         SettingsRow("개인정보 처리 안내", detail = "기록과 사진은 이 기기에 저장돼요.",
             onClick = { showPrivacy = true })
-        Spacer(Modifier.height(LedgerSpace.gutter))
+        HorizontalDivider()
+        Column(
+            Modifier.fillMaxWidth().padding(top = 32.dp, bottom = LedgerSpace.gutter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(LedgerSpace.related),
+        ) {
+            LedgerWordmark()
+            Text("Made by nsleep · © 2026", style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     if (showPrivacy) {
         AlertDialog(
@@ -122,10 +128,10 @@ internal fun LedgerSettings(
 @Composable
 private fun LedgerWordmark() {
     val color = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth().padding(vertical = LedgerSpace.section),
+    Row(Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(38.dp)) {
+        Canvas(Modifier.size(30.dp)) {
             val unit = size.width / 42f
             fun mark(left: Float, top: Float, width: Float, height: Float) {
                 drawRoundRect(color, Offset(left * unit, top * unit), Size(width * unit, height * unit),
@@ -135,7 +141,7 @@ private fun LedgerWordmark() {
             mark(24f, 5f, 12f, 22f)
             mark(5f, 31f, 31f, 5f)
         }
-        Text("또머니", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+        Text("또머니", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
     }
 }
 
