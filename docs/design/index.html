@@ -28,7 +28,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <p class="meta">2026-12-06 · Android 구현 <code>787ff0f</code> · 샘플 거래</p>
+  <p class="meta">2026-12-06 · Android 기록 화면 개편 반영 · 샘플 거래</p>
   <div class="title-row"><h1>또머니 디자인 시스템</h1><button id="theme" type="button" aria-pressed="false" hidden>문서 다크</button></div>
   <p class="intro">화면별 배치, 컴포넌트 치수와 상태를 앱 코드와 함께 관리하는 디자인 명세. 캡처로 전체 모습을 보고 수치로 상세 배치를 확인할 수 있어요.</p>
   <nav aria-label="디자인 목차">
@@ -67,10 +67,10 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
       <tr><td>보조 정보</td><td>14 / 13 / 12 / 11 / 10 sp</td><td>설정 제목·앱 이름 14, 설정 라벨 13, 설명·날짜·구분 12, 배지·하단 탭 11, 달력 보조 금액 10</td></tr>
       <tr><td>본문 폭</td><td>화면 폭 − 32 dp</td><td>홈·내역·확인함·설정·기록 폼, 양쪽 16 dp. 시스템 인셋은 Scaffold 또는 OS가 처리</td></tr>
       <tr><td>간격</td><td>4 / 8 / 12 / 16 / 20 / 24 dp</td><td>인접 칩 · 묶음 · 폼 요소 · 본문 여백 · 상세 패딩 · 로고 여백. 화면별 3 / 5 / 6 / 9 dp 값은 아래 명세 적용</td></tr>
-      <tr><td>모서리</td><td>3 / 6 / 8 / 16 dp · 원형</td><td>보조 태그 · 연간 칸 · 일자 칸 및 확인 배너 · 사진 확대 표면 · 추가 버튼</td></tr>
+      <tr><td>모서리</td><td>3 / 6 / 8 / 12 / 16 dp</td><td>보조 태그 · 연간 칸 · 일자 칸 및 안내 배너 · 입력란 · 금액과 사진 확대 표면</td></tr>
       <tr><td>기본 컴포넌트</td><td>Compose Material3 · Android 시스템 UI</td><td>경고창, 바텀시트, 칩, 스위치, 입력란의 안쪽 치수와 상태색은 Material3 기본값을 사용해요. 날짜 선택·파일 선택·시스템 공유는 Android가 그려요.</td></tr>
       <tr><td>하단바</td><td>네 칸 동일 너비 · 아이콘 24 dp · 라벨 11 sp</td><td>Material3 NavigationBar, 시스템 인셋 추가. 순서 홈 → 내역 → 확인함 → 설정. 대기 건수는 확인함에 표시</td></tr>
-      <tr><td>기록 추가 버튼</td><td>Material3 기본 FAB 56 dp · 원형</td><td>홈·내역 우하단. 접근성 이름 ‘기록 추가’. 내역 달력 복귀 버튼과 세로 12 dp</td></tr>
+      <tr><td>기록 추가 버튼</td><td>최소 48 dp · 아이콘 20 dp · 글자와 6 dp 간격</td><td>홈·내역 하단바 바로 위에 ‘+ 기록하기’ 고정. 동작 줄 좌우 16 dp, 상하 4 dp. 달력 복귀 버튼은 필요할 때 같은 줄 왼쪽에 표시</td></tr>
       <tr><td>합계</td><td>두 칸 1:1 · 열 안쪽 좌우 8 dp · 전체 위아래 16 dp</td><td>왼쪽 수입, 오른쪽 지출. 0이어도 두 칸 유지. 숫자는 천 단위 콤마, 본문에 통화 단위 행 생략</td></tr>
       <tr><td>터치 기준</td><td>Android 목표 48 × 48 dp · iOS 권장 44 × 44 pt</td><td>작은 글자와 터치 영역을 따로 잡아요. Android 날짜 셀의 구현 높이는 44 dp여서 실제 터치 영역은 별도 확인 대상이에요. <a href="https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets">Android</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple</a></td></tr>
     </tbody>
@@ -87,7 +87,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
         <dt>위쪽</dt><dd>상·좌·우 16 dp. ‘이번 달’ 22 sp Semibold, 연월 13 sp, 바로 아래 두 칸 합계</dd>
         <dt>바로가기</dt><dd>버튼 사이 8 dp. ‘오늘 내역’은 일간 내역으로 이동. 대기가 있으면 ‘확인할 내역 N건’ 표시</dd>
         <dt>최근 내역</dt><dd>위쪽 여백 16 dp, 제목 17 sp Medium, 날짜 11 sp. 최신 세 건의 거래 행과 ‘전체 보기’</dd>
-        <dt>스크롤</dt><dd>목록 끝 96 dp 여유. 행을 누르면 거래 상세, 우하단 +는 기록 추가</dd>
+        <dt>스크롤</dt><dd>목록 끝 20 dp 여유. 행을 누르면 거래 상세, 하단 고정 줄에서 기록 추가</dd>
         <dt>빈 상태</dt><dd>합계 수입 0 / 지출 0. 최근 내역 아래 ‘아직 기록이 없어요.’와 기록 추가 버튼</dd>
       </dl>
     </div>
@@ -108,7 +108,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <dt>거래 행</dt><dd>위아래 8 dp. 첫 줄 왼쪽 분류 11 sp 강조색, 오른쪽 자동·수동·메모·사진 11 sp 보조 태그. 태그 간 5 dp, 좌우 3 dp, 반경 3 dp. 4 dp 아래 거래명 18 sp와 우측 금액 20 sp, 둘 사이 12 dp. 구분선 위 9 dp. 제목이 길면 줄바꿈</dd>
     <dt>일·주·월 달력</dt><dd>월요일 시작 7열 균등. 요일 11 sp, 날짜 12 sp, 지출 10 sp. 날짜 칸 최소 44 dp, 상하 5 dp, 선택 반경 8 dp. 날짜 탭으로 아래 내역에 이동. 내역을 더 내려 본 뒤 ‘달력으로’ 복귀</dd>
     <dt>연간 달력</dt><dd>4열 × 3행. 열 간격 5 dp, 행 간격 4 dp. 칸 최소 48 dp, 반경 6 dp, 위아래 3 dp. 월 12 sp, 지출 10 sp. 월을 누르면 월간 달력으로 이동</dd>
-    <dt>상태</dt><dd>기간을 바꿔도 목록·달력 선택 유지. 빈 기간과 거래 없는 날짜는 각각 안내. 배너를 닫으면 대기 건은 확인함에 남아요. 내역 목록 끝 여유 156 dp</dd>
+    <dt>상태</dt><dd>기간을 바꿔도 목록·달력 선택 유지. 빈 기간과 거래 없는 날짜는 각각 안내. 배너를 닫으면 대기 건은 확인함에 남아요. 내역 목록 끝 여유 20 dp</dd>
   </dl>
 </section>
 
@@ -116,12 +116,13 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
   <h2 id="record-title">기록 작성과 상세</h2>
   <div class="gallery">
     <figure><a class="shot" href="assets/editor.webp"><img loading="lazy" src="assets/editor.webp" width="648" height="1440" alt="수입·지출 선택과 금액, 날짜, 분류 폼이 있는 Android 작성 화면"></a><figcaption>기록 작성</figcaption></figure>
+    <figure><a class="shot" href="assets/editor-paste.webp"><img loading="lazy" src="assets/editor-paste.webp" width="648" height="1440" alt="가상의 승인 문자에서 추출한 금액, 날짜, 사용처를 보여주는 Android 작성 화면"></a><figcaption>결제 문구 확인</figcaption></figure>
     <figure><a class="shot" href="assets/detail.webp"><img loading="lazy" src="assets/detail.webp" width="648" height="1440" alt="거래명, 금액, 메모와 수정 버튼이 있는 Android 거래 상세 시트"></a><figcaption>거래 상세</figcaption></figure>
   </div>
   <dl class="spec">
-    <dt>작성 구조</dt><dd>전체 화면 대화상자. 헤더 좌우 8 dp, 취소 / 제목 <code>titleMedium</code> / 저장. 본문 16 dp, 필드 간 12 dp. 수입·지출 칩 간격 8 dp. 금액·날짜·분류·내용 뒤 구분선과 ‘메모 · 나만 보기’, 사진</dd>
-    <dt>입력과 오류</dt><dd>금액은 1~999,999,999,999원의 정수, 날짜는 시스템 선택기. 분류 기본 미분류. 내용과 메모는 선택. 오류는 해당 금액·날짜 아래에 표시하고 입력 보존. 저장 중 20 dp 진행 원, 2 dp 선</dd>
-    <dt>결제 문구</dt><dd>신규 작성에서 붙여넣기 → 추출한 값 확인·수정 → 저장. 중복 후보가 있으면 ‘같은 결제인가요?’에서 기존에 연결하거나 별도 저장. 비교 영역 최대 높이 260 dp, 내부 스크롤</dd>
+    <dt>작성 구조</dt><dd>전체 화면 대화상자. 헤더 좌우 16 dp, 상하 6 dp. 제목은 왼쪽 <code>titleLarge</code>, 오른쪽에 취소와 채워진 저장 버튼. 본문 좌우 16 dp, 상하 12 dp, 필드 간 12 dp. 수입·지출은 같은 너비의 분할 버튼</dd>
+    <dt>입력과 오류</dt><dd>금액은 28 sp Semibold, 반경 16 dp. 날짜·분류는 한 표면에 묶고 행 최소 높이 50 dp, 안쪽 좌우 14 dp. 날짜는 행 전체로 선택기를 열어요. 오류는 금액·날짜 아래에 표시하고 입력을 보존해요. 자료가 없을 때 분류는 미분류. 저장 중 18 dp 진행 원, 2 dp 선</dd>
+    <dt>결제 문구</dt><dd>신규 작성에서 붙여넣기 → 추출한 값 확인·수정 → 저장. 붙여넣기 버튼 최소 높이 48 dp, 반경 12 dp. 누적액은 금액 후보에서 제외해요. 연도 없는 날짜는 오늘까지의 최근 날짜로 제안하고 확인 문구를 표시해요. 중복 후보 비교 영역은 최대 260 dp, 내부 스크롤</dd>
     <dt>사진</dt><dd>시스템 사진 선택, 최대 5장·장당 10 MB. 썸네일 88 × 88 dp, 간격 8 dp. 확대 화면은 반경 16 dp, 내부 12 dp, 이미지 높이 420 dp 및 비율 유지</dd>
     <dt>상세 시트</dt><dd>패딩 20 dp, 요소 간 12 dp, 끝 24 dp. 거래명 23 sp, 금액 30 sp. 날짜·분류와 입력 출처 다음에 구분선과 메모. 삭제 후 스낵바의 ‘실행 취소’로 복구. 자동 내역에서 가맹점 제외 가능</dd>
   </dl>

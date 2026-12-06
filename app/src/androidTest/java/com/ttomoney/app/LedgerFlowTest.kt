@@ -34,6 +34,30 @@ class LedgerFlowTest {
         bitmap.recycle()
     }
 
+    @Test fun samsungApprovalFillsTheDraftAndShowsThatTheYearWasInferred() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()
+        }
+        val day = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(2)
+        val monthDay = day.toString().drop(5).replace('-', '/')
+        compose.onNodeWithContentDescription("기록 추가").performClick()
+        screenshot("record-editor-light.png")
+        compose.runOnIdle {
+            compose.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                ClipData.newPlainText("테스트 결제",
+                    "삼성1234승인 김*\n11,901원 일시불\n$monthDay 19:49 (주)샘플가맹점\n누적269,172원"),
+            )
+        }
+        compose.onNodeWithText("결제 문구 붙여넣기").performClick()
+        field("금액").assertTextContains("11901")
+        field("내용").assertTextContains("(주)샘플가맹점")
+        compose.onNodeWithText(day.toString()).assertIsDisplayed()
+        compose.onNodeWithText("문자에 연도가 없어 날짜를 추정했어요. 저장 전에 확인해 주세요.").assertIsDisplayed()
+        screenshot("record-editor-paste.png")
+        compose.onNodeWithText("취소").performClick()
+        compose.onNodeWithText("(주)샘플가맹점").assertDoesNotExist()
+    }
+
     @Test fun pastedPaymentPreviewCanLinkToAnExistingExpense() {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()

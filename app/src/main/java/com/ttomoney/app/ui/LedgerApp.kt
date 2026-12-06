@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -165,30 +164,43 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf(
-                    "홈" to Icons.Outlined.Home,
-                    "내역" to Icons.Outlined.AccountBalanceWallet,
-                    "확인함" to Icons.Outlined.Inbox,
-                    "설정" to Icons.Outlined.Tune,
-                ).forEach { (name, icon) ->
-                    NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = {
-                        BadgedBox(badge = {
-                            if (name == "확인함" && pendingImports.isNotEmpty()) {
-                                Badge { Text(pendingImports.size.toString()) }
-                            }
-                        }) { Icon(icon, null) }
-                    }, label = { Text(name, fontSize = 11.sp) })
-                }
-            }
-        },
-        floatingActionButton = {
-            if ((tab == "홈" || tab == "내역") && ready) {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (tab == "내역" && calendar && showCalendarReturn) {
-                        FilledTonalButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) { Text("달력으로", fontSize = 12.sp) }
+            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                if ((tab == "홈" || tab == "내역") && ready) {
+                    HorizontalDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (tab == "내역" && calendar && showCalendarReturn) {
+                            TextButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) { Text("달력으로", fontSize = 12.sp) }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = { model.openEditor() },
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "기록 추가" },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("기록하기", fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    FloatingActionButton(onClick = { model.openEditor() }, shape = CircleShape) { Icon(Icons.Outlined.Add, "기록 추가") }
+                }
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    listOf(
+                        "홈" to Icons.Outlined.Home,
+                        "내역" to Icons.Outlined.AccountBalanceWallet,
+                        "확인함" to Icons.Outlined.Inbox,
+                        "설정" to Icons.Outlined.Tune,
+                    ).forEach { (name, icon) ->
+                        NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = {
+                            BadgedBox(badge = {
+                                if (name == "확인함" && pendingImports.isNotEmpty()) {
+                                    Badge { Text(pendingImports.size.toString()) }
+                                }
+                            }) { Icon(icon, null) }
+                        }, label = { Text(name, fontSize = 11.sp) })
+                    }
                 }
             }
         },
@@ -220,7 +232,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.padding(insets).fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 156.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
                 ) {
                     item(key = "period") {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -406,7 +418,7 @@ private fun LedgerHome(
     }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
     ) {
         item {
             Text("이번 달", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
