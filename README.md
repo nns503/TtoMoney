@@ -33,6 +33,7 @@ Android Studio에서 이 폴더를 연다. JDK 17 이상, Android SDK Platform 3
 
 디버그 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 테스트 결과: `app/build/reports/tests/testDebugUnitTest/`, lint: `app/build/reports/lint-results-debug.html`.
+[Android 실사용 QA 시나리오](docs/qa/android-scenarios.md)에 기존 앱 덮어쓰기, 합성 알림, 파일 공유, 백업 검증 절차를 정리했다.
 실제 Android 15 에뮬레이터 캡처: [기록 화면](docs/screenshots/ledger-light.png), [다크 설정](docs/screenshots/settings-dark.png).
 
 ### Android 구조
