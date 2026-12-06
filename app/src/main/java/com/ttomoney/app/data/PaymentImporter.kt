@@ -18,11 +18,15 @@ import java.time.LocalDate
 import java.time.MonthDay
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 
 enum class ImportState { REVIEW, RECORDED, LINKED, EXCLUDED }
 
-@Entity(tableName = "import_candidates", indices = [Index("approvalKey")])
+@Entity(
+    tableName = "import_candidates",
+    indices = [Index("approvalKey"), Index("entryId"), Index(value = ["date", "amount", "createdAt"])],
+)
 data class ImportCandidate(
     @PrimaryKey val id: String,
     val source: String,
@@ -35,6 +39,8 @@ data class ImportCandidate(
     val createdAt: Long,
     val updatedAt: Long = createdAt,
     val approvalKey: String? = null,
+    val transactionMinute: Int? = null,
+    val channel: String? = null,
 )
 
 @Dao
@@ -52,9 +58,30 @@ interface ImportDao {
     suspend fun recordedMerchant(entryId: String): String?
 
     @Query("""SELECT e.id FROM import_candidates c JOIN entries e ON e.id = c.entryId
-        WHERE c.approvalKey = :key AND e.kind = 'EXPENSE' AND e.date = :day AND e.amount = :amount
-        LIMIT 1""")
-    suspend fun recordedApproval(key: String, day: Long, amount: Long): String?
+        WHERE c.approvalKey = :key AND c.state IN ('RECORDED', 'LINKED')
+            AND e.kind = 'EXPENSE' AND e.date = :day AND e.amount = :amount
+        GROUP BY e.id LIMIT 2""")
+    suspend fun recordedApprovals(key: String, day: Long, amount: Long): List<String>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM import_candidates WHERE entryId = :entryId
+        AND state IN ('RECORDED', 'LINKED') AND approvalKey IS NOT NULL AND approvalKey != :key)""")
+    suspend fun hasConflictingApproval(entryId: String, key: String): Boolean
+
+    @Query("""SELECT c.* FROM import_candidates c JOIN entries e ON c.entryId = e.id
+        WHERE c.date = :date AND c.amount = :amount AND c.createdAt BETWEEN :from AND :to
+            AND c.state = 'RECORDED' AND c.source != 'clipboard'
+            AND e.kind = 'EXPENSE' AND e.date = :epochDay AND e.amount = :amount""")
+    suspend fun recentRecorded(date: String, epochDay: Long, amount: Long, from: Long, to: Long): List<ImportCandidate>
+
+    @Query("""SELECT * FROM import_candidates WHERE date = :date AND amount = :amount AND state = 'REVIEW'
+        AND updatedAt = createdAt AND source != 'clipboard'
+        AND (createdAt BETWEEN :from AND :to OR approvalKey = :key)""")
+    suspend fun pendingMatches(date: String, amount: Long, from: Long, to: Long, key: String?): List<ImportCandidate>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM import_candidates WHERE entryId = :entryId
+        AND state IN ('RECORDED', 'LINKED') AND source = :source AND channel IS :channel)""")
+    suspend fun hasNotificationFrom(entryId: String, source: String, channel: String?): Boolean
+
 
     @Insert suspend fun insert(candidate: ImportCandidate)
     @Update suspend fun update(candidate: ImportCandidate)
@@ -83,6 +110,7 @@ class PaymentImporter(private val database: LedgerDatabase) {
         excludedKeywords: Set<String>,
         requireReview: Boolean = false,
         excludedMerchants: Set<String> = emptySet(),
+        channel: String? = null,
     ): ImportCandidate? {
         val receivedDate = Instant.ofEpochMilli(receivedAt).atZone(SEOUL).toLocalDate()
         val parsed = PaymentTextParser.parse(text, receivedDate.toString()) ?: return null
@@ -95,18 +123,26 @@ class PaymentImporter(private val database: LedgerDatabase) {
         val excluded = merchantExcluded || keywordExcluded
         return database.withTransaction {
             imports.find(id)?.let { return@withTransaction it }
-            val matched = if (!excluded && key != null && date != null && parsed.amount != null) {
-                imports.recordedApproval(key, date.toEpochDay(), parsed.amount)
-            } else null
-            val possibleDuplicate = date != null && parsed.amount != null &&
-                ledger.matchingExpenses(date.toEpochDay(), parsed.amount).isNotEmpty()
+            val candidate = ImportCandidate(
+                id = id, source = source, amount = parsed.amount, date = date?.toString(), merchant = parsed.merchant,
+                state = ImportState.REVIEW, reason = null, createdAt = receivedAt, approvalKey = key,
+                transactionMinute = parsed.transactionMinute.takeIf { parsed.eligibleForAutomaticEntry },
+                channel = channel,
+            )
+            val matches = if (!excluded && parsed.eligibleForAutomaticEntry && date != null && parsed.amount != null) {
+                matchingNotifications(candidate, date, parsed.amount)
+            } else NotificationMatch()
+            val matched = matches.entryId
+            val possibleDuplicate = matched == null && date != null && parsed.amount != null &&
+                database.ledgerStorage().hasMatchingExpense(date.toEpochDay(), parsed.amount)
             val reason = when {
                 merchantExcluded -> "제외한 가맹점이에요."
                 keywordExcluded -> "제외 키워드에 해당해요."
                 matched != null -> "같은 승인 내역에 연결했어요."
                 !parsed.eligibleForAutomaticEntry -> "승인·취소·환불 여부를 확인해 주세요."
                 parsed.amount == null || date == null || parsed.merchant == null -> "금액·거래일·가맹점을 확인해 주세요."
-                possibleDuplicate -> "같은 결제가 이미 기록됐는지 확인해 주세요."
+                possibleDuplicate -> matches.score?.let { "같은 결제인지 확인해 주세요. 일치 점수 $it/100" }
+                    ?: "같은 결제가 이미 기록됐는지 확인해 주세요."
                 requireReview -> "발신자와 거래 내용을 확인해 주세요."
                 else -> null
             }
@@ -118,21 +154,62 @@ class PaymentImporter(private val database: LedgerDatabase) {
                     title = recordedMerchant, createdAt = receivedAt, automatic = true,
                 ).also { ledger.save(it) }
             } else null
-            val candidate = ImportCandidate(
-                id = id, source = source, amount = parsed.amount, date = date?.toString(),
-                merchant = parsed.merchant,
+            val result = candidate.copy(
                 state = when {
                     excluded -> ImportState.EXCLUDED
                     matched != null -> ImportState.LINKED
                     entry != null -> ImportState.RECORDED
                     else -> ImportState.REVIEW
                 },
-                reason = reason, entryId = entry?.id ?: matched, createdAt = receivedAt, approvalKey = key,
+                reason = reason,
+                entryId = entry?.id ?: matched,
             )
-            imports.insert(candidate)
-            candidate
+            imports.insert(result)
+            if (entry != null) reconcilePending(result, entry.date, entry.amount)
+            result
         }
     }
+
+    private suspend fun matchingNotifications(candidate: ImportCandidate, date: LocalDate, amount: Long): NotificationMatch {
+        val day = date.toEpochDay()
+        val approvalMatches = candidate.approvalKey?.let { imports.recordedApprovals(it, day, amount) }.orEmpty()
+        if (approvalMatches.isNotEmpty()) return NotificationMatch(approvalMatches.singleOrNull(), 100)
+
+        val scores = imports.recentRecorded(date.toString(), day, amount,
+            candidate.createdAt - MATCH_WINDOW_MS, candidate.createdAt + MATCH_WINDOW_MS)
+            .mapNotNull { recorded -> notificationScore(candidate, recorded)?.let { recorded.entryId to it } }
+        val strongest = scores.filter { it.second >= AUTO_LINK_SCORE }
+            .mapNotNull { it.first }.distinct().singleOrNull()
+        val entryId = strongest?.takeUnless { cannotAddNotification(it, candidate) }
+        return NotificationMatch(entryId, scores.maxOfOrNull { it.second })
+    }
+
+    private suspend fun reconcilePending(recorded: ImportCandidate, date: LocalDate, amount: Long) {
+        val pending = imports.pendingMatches(date.toString(), amount,
+            recorded.createdAt - MATCH_WINDOW_MS, recorded.createdAt + MATCH_WINDOW_MS, recorded.approvalKey)
+        val entryId = requireNotNull(recorded.entryId)
+        val matches = pending.mapNotNull { candidate ->
+            val match = matchingNotifications(candidate, date, amount)
+            candidate.takeIf { match.entryId == entryId }?.let { it to match.score }
+        }
+        val fuzzyCounts = matches.filter { it.second != 100 }.groupingBy { it.first.source to it.first.channel }.eachCount()
+        val conflictingApprovals = matches.mapNotNull { it.first.approvalKey }.distinct().size > 1
+        for ((candidate, score) in matches.sortedByDescending { it.second }) {
+            if (score != 100 &&
+                (fuzzyCounts[candidate.source to candidate.channel] != 1 ||
+                    (conflictingApprovals && candidate.approvalKey != null) || cannotAddNotification(entryId, candidate))
+            ) continue
+            imports.update(candidate.copy(state = ImportState.LINKED, entryId = entryId,
+                updatedAt = maxOf(recorded.createdAt, candidate.createdAt),
+                reason = "같은 승인 내역에 연결했어요."))
+        }
+    }
+
+    private suspend fun cannotAddNotification(entryId: String, candidate: ImportCandidate): Boolean =
+        imports.hasNotificationFrom(entryId, candidate.source, candidate.channel) ||
+            candidate.approvalKey?.let { imports.hasConflictingApproval(entryId, it) } == true
+
+    private data class NotificationMatch(val entryId: String? = null, val score: Int? = null)
 
     fun paste(text: String, today: LocalDate = LocalDate.now(SEOUL)): ImportCandidate? {
         val parsed = PaymentTextParser.parse(text) ?: return null
@@ -184,8 +261,14 @@ class PaymentImporter(private val database: LedgerDatabase) {
         ledger.save(entry)
         val matchesApproval = current.date == entry.date.toString() && current.amount == entry.amount &&
             entry.kind == EntryKind.EXPENSE
-        imports.save(current.copy(state = ImportState.RECORDED, entryId = entry.id,
-            approvalKey = current.approvalKey.takeIf { matchesApproval }, updatedAt = System.currentTimeMillis()))
+        val recorded = current.copy(
+            state = ImportState.RECORDED, entryId = entry.id,
+            approvalKey = current.approvalKey.takeIf { matchesApproval },
+            transactionMinute = current.transactionMinute.takeIf { matchesApproval },
+            updatedAt = System.currentTimeMillis(),
+        )
+        imports.save(recorded)
+        if (matchesApproval && current.source != CLIPBOARD) reconcilePending(recorded, entry.date, entry.amount)
         if (rememberCategory && current.merchant != null && entry.kind == EntryKind.EXPENSE) {
             ledger.rememberCategory(current.merchant, entry.category)
         }
@@ -252,8 +335,41 @@ class PaymentImporter(private val database: LedgerDatabase) {
             .digest(listOf(source, key, text).joinToString("\u0000").toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
+    // Date and amount are checked by the indexed lookup. Delivery time never substitutes for a transaction time.
+    private fun notificationScore(candidate: ImportCandidate, recorded: ImportCandidate): Int? {
+        if (candidate.source == recorded.source && candidate.channel == recorded.channel) return null
+        if (candidate.approvalKey != null && recorded.approvalKey != null &&
+            candidate.approvalKey != recorded.approvalKey) return null
+        val candidateMinute = candidate.transactionMinute ?: return null
+        val recordedMinute = recorded.transactionMinute ?: return null
+        val minutesApart = abs(candidateMinute - recordedMinute)
+        val candidateMerchant = candidate.merchant?.let(::merchantForComparison).orEmpty()
+        val recordedMerchant = recorded.merchant?.let(::merchantForComparison).orEmpty()
+        if (candidateMerchant.isEmpty() || recordedMerchant.isEmpty()) return null
+        val nameScore = when {
+            candidateMerchant == recordedMerchant -> 25
+            minOf(candidateMerchant.length, recordedMerchant.length) >= 4 &&
+                (candidateMerchant.startsWith(recordedMerchant) || recordedMerchant.startsWith(candidateMerchant)) -> 15
+            else -> 0
+        }
+        val timeScore = when (minutesApart) {
+            0 -> 30
+            1 -> 20
+            else -> 0
+        }
+        val deliveryScore = if (abs(candidate.createdAt - recorded.createdAt) <= CLOSE_DELIVERY_MS) 4 else 0
+        return (40 + nameScore + timeScore + deliveryScore).takeIf { it >= 65 }
+    }
+
+    private fun merchantForComparison(merchant: String): String =
+        merchantKey(merchant).replace(COMPANY_MARKER, "").filter(Char::isLetterOrDigit)
+
     companion object {
         private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
+        private const val MATCH_WINDOW_MS = 10 * 60 * 1000L
+        private const val CLOSE_DELIVERY_MS = 2 * 60 * 1000L
+        private const val AUTO_LINK_SCORE = 95
+        private val COMPANY_MARKER = Regex("""\(주\)|㈜|주식회사""")
         const val CLIPBOARD = "clipboard"
     }
 }

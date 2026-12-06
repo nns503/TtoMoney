@@ -21,6 +21,9 @@ interface LedgerStorage {
     @Query(ENTRY_QUERY + " WHERE e.date = :day AND e.amount = :amount AND e.kind = 'EXPENSE'")
     suspend fun matchingExpenses(day: Long, amount: Long): List<StoredEntry>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM entries WHERE date = :day AND amount = :amount AND kind = 'EXPENSE')")
+    suspend fun hasMatchingExpense(day: Long, amount: Long): Boolean
+
     @Query(ENTRY_QUERY + " ORDER BY e.date DESC, e.createdAt DESC, e.id DESC")
     suspend fun getEntries(): List<StoredEntry>
 
@@ -80,7 +83,7 @@ private const val ENTRY_QUERY = """SELECT e.*, c.name AS categoryName, n.data AS
 @Database(
     entities = [AccountBook::class, EntryCategory::class, EntryRow::class, ContentRow::class,
         ImportCandidate::class, ImportRule::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(LedgerConverters::class)
@@ -179,4 +182,14 @@ private fun seedLedger(db: SupportSQLiteDatabase): String {
 private fun categorySeed(db: SupportSQLiteDatabase, name: String, now: Long) {
     db.execSQL("INSERT OR IGNORE INTO entry_categories VALUES (?, ?, 0, ?, ?)",
         arrayOf<Any>(UUID.randomUUID().toString(), name, now, now))
+}
+
+val ledgerMigration3To4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE import_candidates ADD COLUMN transactionMinute INTEGER")
+        db.execSQL("ALTER TABLE import_candidates ADD COLUMN channel TEXT")
+        db.execSQL("CREATE INDEX index_import_candidates_date_amount_createdAt ON import_candidates (date, amount, createdAt)")
+        db.execSQL("CREATE INDEX index_import_candidates_entryId ON import_candidates (entryId)")
+        db.execSQL("CREATE INDEX index_entries_date_amount_kind ON entries (date, amount, kind)")
+    }
 }

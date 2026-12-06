@@ -421,7 +421,11 @@ private fun NotificationAppSettings(selectedPackages: Set<String>, onSelect: (St
             Checkbox(selected, onCheckedChange = null)
             Column {
                 Text(source.label, fontSize = 14.sp)
-                if (source == NotificationSource.KAKAO_TALK) Text("지원 결제 채널의 알림을 확인함으로 보내요.", fontSize = 12.sp)
+                if (source == NotificationSource.KAKAO_TALK) {
+                    Text("지정한 결제 채널을 확인해요.", fontSize = 12.sp)
+                } else if (source.requireReview) {
+                    Text("새 결제는 확인함으로 보내요.", fontSize = 12.sp)
+                }
             }
         }
     }

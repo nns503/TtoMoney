@@ -7,6 +7,7 @@ data class ParsedPayment(
     val eligibleForAutomaticEntry: Boolean,
     val approvalReference: ApprovalReference? = null,
     val shortDate: String? = null,
+    val transactionMinute: Int? = null,
 )
 
 data class ApprovalReference(val issuer: String, val cardSuffix: String, val number: String)
@@ -25,6 +26,8 @@ object PaymentTextParser {
     private val date = Regex("(?<![0-9/.-])(20[0-9]{2})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})(?![0-9])")
     private val koreanDate = Regex("(20[0-9]{2})년\\s*([0-9]{1,2})월\\s*([0-9]{1,2})일")
     private val monthDay = Regex("(?<![0-9/.-])([0-9]{1,2})/([0-9]{1,2})(?![0-9/])")
+    private val transactionTime = Regex("""^\s*(?:[T,]\s*)?([01]?[0-9]|2[0-3]):([0-5][0-9])(?::[0-5][0-9])?(?![0-9])""")
+    private val labeledTime = Regex("""^(?:결제|승인)\s*(?:시각|시간)\s*[:：]\s*(.+)$""")
     private val merchant = Regex("^(?:가맹점(?:명)?|사용처|이용처|결제처)\\s*[:：]\\s*(.+)$")
     private val inlineMerchant = Regex("^([가-힣A-Za-z][가-힣A-Za-z0-9 ()&·]{0,59}?)\\s+[0-9,]+\\s*원\\s*(?:승인|결제(?:\\s*완료)?)\\s*[.!]?$")
     private val cardLine = Regex("""^(?:\[([^\]]+카드)\]|([가-힣]+카드))\s+(?:[0-9]{4}\s+)?(?:\S{1,16}님?\s+)?승인\s+($DIGITS)\s*원\s+(?:일시불\s+)?[0-9]{1,2}/[0-9]{1,2}\s+[0-9]{1,2}:[0-9]{2}\s+([^\n]{1,80})$""")
@@ -48,13 +51,18 @@ object PaymentTextParser {
                 digits.replace(",", "").toLongOrNull()?.takeIf { value -> value in 1..MAX_AMOUNT }
             }.toList()
         }
-        val explicitDates = listOf(date, koreanDate).flatMap { pattern ->
-            pattern.findAll(normalized).map { isoDate(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }.toList()
-        }
-        val short = if (explicitDates.isEmpty()) {
-            monthDay.findAll(normalized).map { it.groupValues.drop(1) }.distinct().toList().singleOrNull()
-        } else null
-        val transactionDate = if (explicitDates.isNotEmpty()) explicitDates.distinct().singleOrNull()
+        val explicitDates = listOf(date, koreanDate).flatMap { it.findAll(normalized).toList() }
+        val shortDates = if (explicitDates.isEmpty()) monthDay.findAll(normalized).toList() else emptyList()
+        val short = shortDates.map { it.groupValues.drop(1) }.distinct().singleOrNull()
+        val transactionMinute = (
+            (explicitDates + shortDates).map { normalized.substring(it.range.last + 1) } +
+                lines.mapNotNull { labeledTime.matchEntire(it)?.groupValues?.get(1) }
+            ).mapNotNull { value ->
+                transactionTime.find(value.substringBefore('\n'))?.let { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
+            }.distinct().singleOrNull()
+        val transactionDate = if (explicitDates.isNotEmpty()) explicitDates.map {
+            isoDate(it.groupValues[1], it.groupValues[2], it.groupValues[3])
+        }.distinct().singleOrNull()
         else recentDate(short, receivedDate)
         val merchantValues = lines.mapNotNull { merchant.matchEntire(it)?.groupValues?.get(1)?.trim()?.take(80) }
             .distinct()
@@ -80,6 +88,7 @@ object PaymentTextParser {
                 !signedAmount.containsMatchIn(normalized),
             approvalReference = if (card != null && number != null) ApprovalReference(card[0], card[1], number) else null,
             shortDate = short?.joinToString("-") { it.padStart(2, '0') },
+            transactionMinute = transactionMinute,
         )
     }
 

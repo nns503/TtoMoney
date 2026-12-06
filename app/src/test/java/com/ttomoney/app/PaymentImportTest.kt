@@ -13,10 +13,12 @@ import com.ttomoney.app.data.LedgerDatabase
 import com.ttomoney.app.data.PaymentImporter
 import com.ttomoney.app.data.ledgerMigration1To2
 import com.ttomoney.app.data.ledgerMigration2To3
+import com.ttomoney.app.data.ledgerMigration3To4
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,6 +111,7 @@ class PaymentImportTest {
         assertEquals(11901L, parsed?.amount)
         assertEquals("(주)샘플가맹점", parsed?.merchant)
         assertEquals("2026-12-04", parsed?.date)
+        assertEquals(19 * 60 + 49, parsed?.transactionMinute)
         assertEquals(true, parsed?.eligibleForAutomaticEntry)
         val pasted = importer.paste(message.replace("\n", "\r\n"), LocalDate.of(2026, 12, 6))
         assertEquals("(주)샘플가맹점", pasted?.merchant)
@@ -148,6 +151,64 @@ class PaymentImportTest {
         val differentApproval = importer.receive("pay", "3", receivedAt, identified.replace("00012345", "00012346"), emptySet())
         assertEquals(ImportState.REVIEW, differentApproval?.state)
         assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun differentPaymentChannelsConvergeWhenTheCardAlertArrivesLast() = runBlocking {
+        val card = approval.replace("2026/12/05", "2026/12/05 12:04")
+        val pay = card.replace("오후커피", "(주) 오후 커피")
+        importer.receive("chat", "pay", receivedAt, pay, emptySet(), requireReview = true, channel = "카카오페이")
+        importer.receive("chat", "card-bot", receivedAt + 500, card, emptySet(), requireReview = true, channel = "신한카드")
+        assertEquals(2, importer.observePending().first().size)
+        val confirmed = requireNotNull(importer.receive("card", "issuer", receivedAt + 1_000, card, emptySet()))
+        assertEquals(ImportState.RECORDED, confirmed.state)
+        assertEquals(5800L, db.ledgerDao().getEntries().single().amount)
+        assertEquals(0, importer.observePending().first().size)
+    }
+
+    @Test fun sameMinuteFromDifferentAppsLinksOnlyOncePerChannel() = runBlocking {
+        val card = approval.replace("2026/12/05", "2026/12/05 12:04")
+        val issuer = importer.receive("card", "issuer", receivedAt, card, emptySet())
+        val first = importer.receive("pay", "pay", receivedAt + 100, card, emptySet())
+        val second = importer.receive("pay", "another-pay", receivedAt + 500, card, emptySet())
+        assertEquals(ImportState.LINKED, first?.state)
+        assertEquals(issuer?.entryId, first?.entryId)
+        assertEquals(ImportState.REVIEW, second?.state)
+        assertEquals(1, importer.observePending().first().size)
+        assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun approximateTimeAndSimilarMerchantAreReviewEvidence() = runBlocking {
+        val card = approval.replace("2026/12/05", "2026/12/05 12:04")
+        importer.receive("card", "issuer", receivedAt, card, emptySet())
+        val pay = card.replace("12:04", "12:05").replace("오후커피", "오후커피 주문")
+        val uncertain = importer.receive("pay", "notice", receivedAt + 100, pay, emptySet())
+        assertEquals(ImportState.REVIEW, uncertain?.state)
+        assertEquals("같은 결제인지 확인해 주세요. 일치 점수 79/100", uncertain?.reason)
+        assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun conflictingApprovalOnALinkedNotificationPreventsAnotherAutoLink() = runBlocking {
+        val card = approval.replace("2026/12/05", "2026/12/05 12:04")
+        fun identified(number: String) = "$card\n결제수단: 신한카드 (1234)\n승인번호: $number"
+        importer.receive("card", "issuer", receivedAt, card, emptySet())
+        val first = importer.receive("pay", "first", receivedAt, identified("00012345"), emptySet())
+        val conflicting = importer.receive("chat", "conflict", receivedAt, identified("00012346"), emptySet())
+        assertEquals(ImportState.LINKED, first?.state)
+        assertEquals(ImportState.REVIEW, conflicting?.state)
+        assertEquals(1, db.ledgerDao().getEntries().size)
+    }
+
+    @Test fun twoMatchingLedgerEntriesRemainAmbiguous() = runBlocking {
+        val card = approval.replace("2026/12/05", "2026/12/05 12:04")
+        val first = requireNotNull(importer.receive("card", "first", receivedAt, card, emptySet()))
+        val second = requireNotNull(importer.receive("card", "second", receivedAt + 10, card, emptySet()))
+        assertEquals(ImportState.REVIEW, second.state)
+        val confirm = EntryInput(amount = "5800", date = "2026-12-05", title = "오후커피")
+        assertEquals(true, importer.confirm(second.id, confirm))
+        val third = importer.receive("pay", "third", receivedAt + 100, card, emptySet())
+        assertEquals(ImportState.RECORDED, first.state)
+        assertEquals(ImportState.REVIEW, third?.state)
+        assertEquals(2, db.ledgerDao().getEntries().size)
     }
 
     @Test fun editingPastedDateChecksDuplicatesAtCommitAndLeavingPreviewWritesNothing() = runBlocking {
@@ -280,7 +341,7 @@ class PaymentImportTest {
             old.version = 2
         }
         val migrated = Room.databaseBuilder(context, LedgerDatabase::class.java, name)
-            .addMigrations(ledgerMigration1To2, ledgerMigration2To3).addCallback(LedgerDatabase.seed).build()
+            .addMigrations(ledgerMigration1To2, ledgerMigration2To3, ledgerMigration3To4).addCallback(LedgerDatabase.seed).build()
         try {
             val entry = migrated.ledgerDao().getEntries().single()
             assertEquals("나의 분류", entry.category)
@@ -304,7 +365,7 @@ class PaymentImportTest {
             old.version = 1
         }
         val migrated = Room.databaseBuilder(context, LedgerDatabase::class.java, name)
-            .addMigrations(ledgerMigration1To2, ledgerMigration2To3).addCallback(LedgerDatabase.seed).build()
+            .addMigrations(ledgerMigration1To2, ledgerMigration2To3, ledgerMigration3To4).addCallback(LedgerDatabase.seed).build()
         try {
             val existing = migrated.ledgerDao().getEntries().single()
             assertEquals("previous", existing.id)

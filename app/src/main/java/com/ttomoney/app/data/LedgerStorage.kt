@@ -47,7 +47,10 @@ data class ContentRow(
         ForeignKey(entity = EntryCategory::class, parentColumns = ["id"], childColumns = ["category_id"]),
         ForeignKey(entity = ContentRow::class, parentColumns = ["id"], childColumns = ["content_id"]),
     ],
-    indices = [Index("book_id"), Index("category_id"), Index(value = ["content_id"], unique = true)],
+    indices = [
+        Index("book_id"), Index("category_id"), Index(value = ["content_id"], unique = true),
+        Index(value = ["date", "amount", "kind"]),
+    ],
 )
 data class EntryRow(
     @PrimaryKey val id: String,

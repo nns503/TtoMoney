@@ -14,6 +14,7 @@ import com.ttomoney.app.data.PhotoStore
 import com.ttomoney.app.data.PaymentImporter
 import com.ttomoney.app.data.ledgerMigration1To2
 import com.ttomoney.app.data.ledgerMigration2To3
+import com.ttomoney.app.data.ledgerMigration3To4
 import com.ttomoney.app.data.merchantKey
 import com.ttomoney.app.imports.AutomaticImportSettings
 import com.ttomoney.app.imports.NotificationSource
@@ -28,7 +29,7 @@ private val Context.preferences by preferencesDataStore(name = "settings")
 class TtoMoneyApplication : Application() {
     val database by lazy {
         Room.databaseBuilder(this, LedgerDatabase::class.java, "ledger.db")
-            .addMigrations(ledgerMigration1To2, ledgerMigration2To3).addCallback(LedgerDatabase.seed).build()
+            .addMigrations(ledgerMigration1To2, ledgerMigration2To3, ledgerMigration3To4).addCallback(LedgerDatabase.seed).build()
     }
     val repository by lazy { LedgerRepository(database.ledgerDao(), PhotoStore(this)) }
     val paymentImporter by lazy { PaymentImporter(database) }

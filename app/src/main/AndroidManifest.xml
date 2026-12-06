@@ -4,6 +4,10 @@
         <package android:name="com.naverfin.payapp" />
         <package android:name="com.kakaopay.app" />
         <package android:name="com.kakao.talk" />
+        <package android:name="com.kbcard.cxh.appcard" />
+        <package android:name="com.hyundaicard.appcard" />
+        <package android:name="net.ib.android.smcard" />
+        <package android:name="com.shinhan.sbanking" />
     </queries>
     <application
         android:name=".TtoMoneyApplication"
