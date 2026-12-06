@@ -3,6 +3,7 @@
 package com.ttomoney.app.ui
 
 import android.app.DatePickerDialog
+import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ttomoney.app.data.DraftPhoto
 import com.ttomoney.app.data.EntryKind
 import com.ttomoney.app.data.LedgerEntry
+import com.ttomoney.app.data.LedgerShare
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,6 +46,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 
 internal fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(value)
@@ -97,6 +101,9 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     var jumpTo by remember { mutableStateOf<LocalDate?>(null) }
     var previewPhoto by remember { mutableStateOf<String?>(null) }
     var dismissedImportsAt by rememberSaveable { mutableLongStateOf(Long.MIN_VALUE) }
+    var sharePeriod by rememberSaveable { mutableStateOf(false) }
+    var preparingShare by remember { mutableStateOf(false) }
+    var shareError by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var hasNotificationAccess by remember(context) {
         mutableStateOf(context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context))
@@ -234,6 +241,10 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     }
                     item(key = "totals") {
                         Totals(visible)
+                        TextButton(enabled = visible.isNotEmpty(), onClick = {
+                            sharePeriod = true
+                            shareError = false
+                        }) { Text("이 기간 공유", fontSize = 12.sp) }
                         val newestPending = pendingImports.maxOfOrNull { it.updatedAt }
                         if (newestPending != null && dismissedImportsAt < newestPending) {
                             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,
@@ -282,6 +293,42 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 }
             }
         }
+    }
+    if (sharePeriod && tab == "내역") {
+        val start = period.start(anchor)
+        val end = period.endExclusive(anchor)
+        val dateRange = if (start == end.minusDays(1)) "$start" else "$start ~ ${end.minusDays(1)}"
+        AlertDialog(
+            onDismissRequest = { if (!preparingShare) sharePeriod = false },
+            title = { Text("내역 파일 공유") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$dateRange · ${visible.size}건")
+                    Text("날짜, 수입·지출, 분류, 내용, 금액이 포함돼요. 메모와 사진은 빠져요.")
+                    if (shareError) Text("공유 파일을 열지 못했어요. 다시 시도해 주세요.", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !preparingShare && visible.isNotEmpty(), onClick = {
+                    preparingShare = true
+                    shareError = false
+                    scope.launch {
+                        try {
+                            val intent = withContext(Dispatchers.IO) { LedgerShare.intent(context, start, end, visible) }
+                            context.startActivity(Intent.createChooser(intent, "가계부 공유"))
+                            sharePeriod = false
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            shareError = true
+                        } finally {
+                            preparingShare = false
+                        }
+                    }
+                }) { Text(if (preparingShare) "파일 만드는 중" else "공유하기") }
+            },
+            dismissButton = { TextButton(enabled = !preparingShare, onClick = { sharePeriod = false }) { Text("취소") } },
+        )
     }
     editor?.let {
         EntryEditor(it, model)
