@@ -14,6 +14,7 @@ import com.ttomoney.app.data.ImportConfirmation
 import com.ttomoney.app.imports.AutomaticImportSettings
 import java.time.LocalDate
 import com.ttomoney.app.data.LedgerEntry
+import com.ttomoney.app.data.MoneyManagerBackup
 import com.ttomoney.app.data.PhotoStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -24,6 +25,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+internal sealed interface BackupImportState {
+    data object Idle : BackupImportState
+    data object Reading : BackupImportState
+    data class Review(val preview: MoneyManagerBackup.Preview, val saving: Boolean = false) : BackupImportState
+    data class Error(val text: String) : BackupImportState
+    data class Done(val added: Int) : BackupImportState
+}
 
 data class EditorState(
     val original: LedgerEntry? = null,
@@ -58,6 +67,9 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
     val effects = events.receiveAsFlow()
     val darkMode = application.darkMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     private val importer = application.paymentImporter
+    private val backupImporter = MoneyManagerBackup(application.database)
+    private val _backupImport = MutableStateFlow<BackupImportState>(BackupImportState.Idle)
+    internal val backupImport = _backupImport.asStateFlow()
     private val ledger = application.database.ledgerDao()
     val automaticImportSettings = application.automaticImportSettings.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), AutomaticImportSettings(),
@@ -188,6 +200,43 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
 
     fun removeMerchantExclusion(merchant: String) = importAction {
         application.setExcludedMerchant(merchant, false)
+    }
+
+    internal fun inspectBackup(uri: Uri) {
+        if (_backupImport.value != BackupImportState.Idle) return
+        _backupImport.value = BackupImportState.Reading
+        viewModelScope.launch {
+            try {
+                _backupImport.value = BackupImportState.Review(backupImporter.preview(application, uri))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _backupImport.value = BackupImportState.Error(
+                    "백업을 열지 못했어요. 128MB 이하의 편한가계부 Android SQLite 백업을 선택해 주세요.",
+                )
+            }
+        }
+    }
+
+    internal fun confirmBackup() {
+        val review = _backupImport.value as? BackupImportState.Review ?: return
+        if (review.saving || review.preview.newEntries.isEmpty()) return
+        _backupImport.value = review.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                _backupImport.value = BackupImportState.Done(backupImporter.save(review.preview))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _backupImport.value = BackupImportState.Error("백업을 저장하지 못했어요. 파일을 다시 선택해 주세요.")
+            }
+        }
+    }
+
+    internal fun dismissBackup() {
+        val state = _backupImport.value
+        if (state == BackupImportState.Reading || (state is BackupImportState.Review && state.saving)) return
+        _backupImport.value = BackupImportState.Idle
     }
 
     fun previewPayment(text: String) = importer.preview(text)

@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ttomoney.app.imports.NotificationSource
+import com.ttomoney.app.data.EntryKind
 import com.ttomoney.imports.ParsedPayment
 
 @Composable
@@ -50,6 +53,8 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
         TextButton(onClick = { showImports = !showImports }) { Text("자동 입력 설정") }
         if (showImports) AutomaticImportSettingsPanel(model, hasNotificationAccess)
         HorizontalDivider()
+        BackupImportSettings(model)
+        HorizontalDivider()
         TextButton(onClick = { showPrivacy = true }) { Text("개인정보 처리 안내") }
         Text("기록과 사진은 이 기기에 저장돼요.", Modifier.padding(bottom = 16.dp), fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -76,6 +81,77 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
                 }
             },
             confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("닫기") } },
+        )
+    }
+}
+
+@Composable
+private fun BackupImportSettings(model: LedgerViewModel) {
+    val state by model.backupImport.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::inspectBackup)
+    }
+    var pickerError by remember { mutableStateOf(false) }
+    TextButton(enabled = state == BackupImportState.Idle, onClick = {
+        pickerError = false
+        try {
+            picker.launch(arrayOf("*/*"))
+        } catch (_: ActivityNotFoundException) {
+            pickerError = true
+        }
+    }) { Text("편한가계부 백업 가져오기") }
+    Text("Android에서 내보낸 SQLite 백업을 선택해 주세요.", Modifier.padding(bottom = 8.dp), fontSize = 12.sp)
+    if (pickerError) Text("Android 파일 선택기를 열지 못했어요.", fontSize = 12.sp)
+
+    when (val current = state) {
+        BackupImportState.Idle -> Unit
+        BackupImportState.Reading -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("백업 확인 중") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
+        )
+        is BackupImportState.Review -> {
+            val preview = current.preview
+            val income = preview.newEntries.count { it.kind == EntryKind.INCOME }
+            val expense = preview.newEntries.size - income
+            val first = preview.newEntries.minOfOrNull { it.date }
+            val last = preview.newEntries.maxOfOrNull { it.date }
+            AlertDialog(
+                onDismissRequest = model::dismissBackup,
+                title = { Text("가져올 내역 확인") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("새 내역 ${preview.newEntries.size}건 · 수입 ${income}건 · 지출 ${expense}건")
+                        if (first != null) Text(if (last == first) "$first" else "$first ~ $last")
+                        Text("중복 ${preview.duplicates}건 · 지원하지 않는 거래 ${preview.skipped}건")
+                        Text("원화 수입·지출을 기존 가계부에 추가해요. 이체와 사진은 이 백업에서 가져오지 않아요.")
+                        if (current.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    if (preview.newEntries.isNotEmpty()) {
+                        TextButton(enabled = !current.saving, onClick = model::confirmBackup) { Text("가져오기") }
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !current.saving, onClick = model::dismissBackup) {
+                        Text(if (preview.newEntries.isEmpty()) "닫기" else "취소")
+                    }
+                },
+            )
+        }
+        is BackupImportState.Error -> AlertDialog(
+            onDismissRequest = model::dismissBackup,
+            title = { Text("백업 가져오기") },
+            text = { Text(current.text) },
+            confirmButton = { TextButton(onClick = model::dismissBackup) { Text("닫기") } },
+        )
+        is BackupImportState.Done -> AlertDialog(
+            onDismissRequest = model::dismissBackup,
+            title = { Text("백업 가져오기 완료") },
+            text = { Text("${current.added}건을 내역에 추가했어요.") },
+            confirmButton = { TextButton(onClick = model::dismissBackup) { Text("확인") } },
         )
     }
 }

@@ -27,6 +27,9 @@ interface LedgerStorage {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun findEntry(id: String): EntryRow?
 
+    @Query("SELECT id FROM entries")
+    suspend fun getEntryIds(): List<String>
+
     @Query("SELECT id FROM account_books ORDER BY createdAt, id LIMIT 1")
     suspend fun defaultBookId(): String
 
