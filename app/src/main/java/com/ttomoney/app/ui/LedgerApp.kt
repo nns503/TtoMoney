@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ttomoney.app.R
 import com.ttomoney.app.data.DraftPhoto
 import com.ttomoney.app.data.EntryKind
 import com.ttomoney.app.data.LedgerEntry
@@ -244,11 +246,11 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
                     listOf(
-                        "통계" to Icons.Outlined.BarChart,
-                        "내역" to Icons.Outlined.AccountBalanceWallet,
-                        "홈" to Icons.Outlined.Home,
-                        "확인함" to Icons.Outlined.Inbox,
-                        "설정" to Icons.Outlined.Tune,
+                        "통계" to R.drawable.ic_tab_statistics,
+                        "내역" to R.drawable.ic_tab_history,
+                        "홈" to R.drawable.ic_tab_home,
+                        "확인함" to R.drawable.ic_tab_inbox,
+                        "설정" to R.drawable.ic_tab_settings,
                     ).forEach { (name, icon) ->
                         val selected = tab == name
                         val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -261,19 +263,31 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight, Alignment.CenterVertically),
                         ) {
-                            BadgedBox(badge = {
-                                if (name == "확인함" && pendingImports.isNotEmpty()) {
-                                    Badge { Text(pendingImports.size.toString()) }
+                            val isHome = name == "홈"
+                            val iconBackground = when {
+                                isHome && selected -> MaterialTheme.colorScheme.primary
+                                isHome -> MaterialTheme.colorScheme.surfaceVariant
+                                else -> Color.Transparent
+                            }
+                            Box(
+                                Modifier.size(width = 44.dp, height = 28.dp)
+                                    .background(iconBackground, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (name == "확인함" && pendingImports.isNotEmpty()) {
+                                            Badge { Text(pendingImports.size.toString()) }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(icon),
+                                        contentDescription = null,
+                                        tint = if (isHome && selected) MaterialTheme.colorScheme.onPrimary else tint,
+                                        modifier = Modifier.size(22.dp),
+                                    )
                                 }
-                            }) {
-                                if (name == "홈") {
-                                    Box(Modifier.size(width = 44.dp, height = 28.dp)
-                                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                            RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                        Icon(icon, null, tint = if (selected) MaterialTheme.colorScheme.onPrimary else tint,
-                                            modifier = Modifier.size(19.dp))
-                                    }
-                                } else Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp))
                             }
                             Text(name, color = tint, style = LedgerType.caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                         }
