@@ -58,3 +58,7 @@ xcodebuild -project ios/TtoMoney.xcodeproj -scheme TtoMoney \
 3. iOS 27에서 알림 자동화를 설정할 때 수신할 앱을 단축어에서 고른다. iOS 26 이하에서는 결제 문구를 앱에 붙여넣거나 단축어에 직접 전달할 수 있다. [Apple 단축어의 알림 자동화](https://support.apple.com/en-us/149045)
 
 앱은 승인 거래를 기기 내 규칙으로 처리하고, 같은 날짜·금액 등 판단이 필요한 거래는 확인함으로 보낸다. iOS 27 알림 트리거와 실제 카드사·페이·카카오톡 푸시 전달은 검증 전이다.
+
+## 스토어 심사 준비
+
+[릴리스 준비 기록](docs/store/review-readiness.md)과 [스토어 등록 문구](docs/store/metadata.md)를 참고한다. [지원](https://nns503.github.io/TtoMoney/#support) · [개인정보 처리방침](https://nns503.github.io/TtoMoney/#privacy)

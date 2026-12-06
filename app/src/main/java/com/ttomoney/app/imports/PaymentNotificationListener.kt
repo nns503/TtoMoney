@@ -23,7 +23,7 @@ class PaymentNotificationListener : NotificationListenerService() {
         scope.launch {
             try {
                 val settings = app.automaticImportSettings.first()
-                if (!settings.enabled || source.packageName !in settings.selectedPackages) return@launch
+                if (!settings.enabled || !settings.disclosureAccepted || source.packageName !in settings.selectedPackages) return@launch
                 val extras = sbn.notification.extras
                 val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras.getCharSequence(Notification.EXTRA_TEXT)

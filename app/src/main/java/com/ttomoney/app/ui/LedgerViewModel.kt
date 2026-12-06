@@ -162,6 +162,12 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         _editor.value?.let { _editor.value = it.copy(duplicateEntries = emptyList()) }
     }
 
+    fun acceptImportDisclosure(enableImport: Boolean, onAccepted: () -> Unit) = importAction {
+        application.acceptImportDisclosure()
+        if (enableImport) application.setImportEnabled(true)
+        onAccepted()
+    }
+
     fun setImportEnabled(enabled: Boolean) = importAction { application.setImportEnabled(enabled) }
 
     fun setNotificationSource(packageName: String, enabled: Boolean) = importAction {

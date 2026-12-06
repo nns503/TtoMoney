@@ -74,6 +74,7 @@ struct LedgerSettings: View {
     @State private var sample = ""
     @State private var preview: String?
     @State private var failed: String?
+    @State private var showPrivacy = false
 
     var body: some View {
         List {
@@ -102,6 +103,9 @@ struct LedgerSettings: View {
                     Text("숨긴 분류의 기존 내역은 유지돼요. 같은 이름을 추가하면 다시 표시돼요.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                Button("개인정보 처리 안내") { showPrivacy = true }
             }
             if let settings = preferences.first {
                 Section {
@@ -154,6 +158,24 @@ struct LedgerSettings: View {
                 }
             }
         }.listStyle(.insetGrouped)
+            .sheet(isPresented: $showPrivacy) {
+                NavigationStack {
+                    List {
+                        Section("기기에 저장하는 정보") {
+                            Text("수입·지출, 분류, 메모와 사용자가 선택한 사진을 가계부 표시를 위해 기기에 저장해요.")
+                            Text("붙여넣기 또는 단축어에서 전달한 결제 문구는 기기에서 처리해요. 결제일·금액·가맹점과 처리 결과를 저장하며 결제 원문을 저장하거나 외부로 보내지 않아요.")
+                        }
+                        Section("자동 등록과 삭제") {
+                            Text("자동 등록은 설정에서 끄거나 단축어에서 해당 자동화를 해제할 수 있어요.")
+                            Text("개별 거래는 내역 상세에서 삭제하고, 전체 데이터는 iOS에서 앱을 삭제하면 지울 수 있어요.")
+                            Link("전체 개인정보 처리방침 및 지원", destination: URL(string: "https://nns503.github.io/TtoMoney/#privacy")!)
+                            Text("공개 문의에 거래 내역이나 사진 등 개인정보를 올리지 마세요.").font(.footnote)
+                        }
+                    }
+                    .navigationTitle("개인정보 처리 안내").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { showPrivacy = false } } }
+                }
+            }
             .alert("설정을 저장하지 못했어요", isPresented: Binding(get: { failed != nil }, set: { if !$0 { failed = nil } })) {
                 Button("닫기", role: .cancel) {}
             } message: { Text(failed ?? "") }

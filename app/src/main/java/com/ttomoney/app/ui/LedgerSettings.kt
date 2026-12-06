@@ -2,6 +2,7 @@ package com.ttomoney.app.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -26,6 +27,9 @@ import com.ttomoney.imports.ParsedPayment
 internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificationAccess: Boolean, modifier: Modifier) {
     var showImports by rememberSaveable { mutableStateOf(false) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    var privacyLinkError by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text("또머니", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp), fontSize = 32.sp,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -45,8 +49,33 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
         TextButton(onClick = { showImports = !showImports }) { Text("자동 입력 설정") }
         if (showImports) AutomaticImportSettingsPanel(model, hasNotificationAccess)
         HorizontalDivider()
-        Text("기록과 사진은 이 기기에 저장돼요.", Modifier.padding(vertical = 16.dp), fontSize = 12.sp,
+        TextButton(onClick = { showPrivacy = true }) { Text("개인정보 처리 안내") }
+        Text("기록과 사진은 이 기기에 저장돼요.", Modifier.padding(bottom = 16.dp), fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (showPrivacy) {
+        AlertDialog(
+            onDismissRequest = { showPrivacy = false },
+            title = { Text("개인정보 처리 안내") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("수입·지출, 분류, 메모와 직접 선택한 사진은 가계부 표시를 위해 기기에 저장해요.")
+                    Text(IMPORT_DISCLOSURE)
+                    Text("설정에서 자동 등록을 끄거나 Android 설정에서 또머니의 알림 접근을 해제할 수 있어요.")
+                    Text("개별 거래는 상세에서 삭제할 수 있어요. 전체 데이터는 Android 앱 설정에서 저장공간을 지우면 삭제돼요.")
+                    TextButton(onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nns503.github.io/TtoMoney/#privacy"))
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            privacyLinkError = true
+                        }
+                    }) { Text("전체 개인정보 처리방침 및 지원") }
+                    if (privacyLinkError) Text("브라우저에서 nns503.github.io/TtoMoney를 열 수 있어요.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("닫기") } },
+        )
     }
 }
 
@@ -77,6 +106,8 @@ private fun CategorySettings(model: LedgerViewModel) {
     }
 }
 
+private const val IMPORT_DISCLOSURE = "자동 등록을 켜면 앱이 화면에 없어도, 선택한 금융앱의 알림 제목과 본문을 읽어 날짜·금액·가맹점을 확인해요. 거래와 확인 결과는 기기에만 저장하고 알림 원문은 보관하거나 외부로 보내지 않아요. 자동 등록은 선택 기능이에요."
+
 @Composable
 private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Boolean) {
     val settings by model.automaticImportSettings.collectAsStateWithLifecycle()
@@ -86,25 +117,53 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
     val context = LocalContext.current
     var keyword by rememberSaveable { mutableStateOf("") }
     var accessError by remember { mutableStateOf(false) }
+    var disclosureAction by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openNotificationSettings() {
+        try {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            accessError = true
+        }
+    }
+
+    disclosureAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { disclosureAction = null },
+            title = { Text("결제 알림 접근 안내") },
+            text = { Text(IMPORT_DISCLOSURE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    disclosureAction = null
+                    model.acceptImportDisclosure(enableImport = action == "enable") {
+                        if (action == "permission") openNotificationSettings()
+                    }
+                }) { Text("동의하고 계속") }
+            },
+            dismissButton = { TextButton(onClick = { disclosureAction = null }) { Text("취소") } },
+        )
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-            value = settings.enabled, role = Role.Switch, onValueChange = { model.setImportEnabled(it) },
+            value = settings.enabled && settings.disclosureAccepted,
+            role = Role.Switch,
+            onValueChange = { enable ->
+                if (enable && !settings.disclosureAccepted) disclosureAction = "enable"
+                else model.setImportEnabled(enable)
+            },
         ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("결제 알림 자동 등록")
-        Switch(settings.enabled, onCheckedChange = null)
+        Switch(settings.enabled && settings.disclosureAccepted, onCheckedChange = null)
     }
     Text(if (hasAccess) "Android 알림 접근이 허용됐어요." else "Android 설정에서 또머니의 알림 접근을 허용해 주세요.",
         fontSize = 12.sp)
     if (!hasAccess) {
         TextButton(onClick = {
-            try {
-                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            } catch (_: ActivityNotFoundException) {
-                accessError = true
-            }
+            if (settings.disclosureAccepted) openNotificationSettings()
+            else disclosureAction = "permission"
         }) { Text("알림 접근 설정 열기") }
     }
     if (accessError) Text("기기 설정에서 ‘알림 접근’을 찾아 주세요.", fontSize = 12.sp)

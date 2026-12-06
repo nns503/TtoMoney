@@ -14,6 +14,7 @@ internal enum class NotificationSource(val packageName: String, val label: Strin
 
 data class AutomaticImportSettings(
     val enabled: Boolean = false,
+    val disclosureAccepted: Boolean = false,
     val selectedPackages: Set<String> = emptySet(),
     val excludedKeywords: Set<String> = emptySet(),
 )

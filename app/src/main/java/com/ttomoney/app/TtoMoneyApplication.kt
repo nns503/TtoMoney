@@ -33,6 +33,7 @@ class TtoMoneyApplication : Application() {
     val paymentImporter by lazy { PaymentImporter(database) }
     private val darkKey = booleanPreferencesKey("dark_mode")
     private val importKey = booleanPreferencesKey("import_enabled")
+    private val disclosureKey = booleanPreferencesKey("notification_access_disclosed")
     private val sourcesKey = stringSetPreferencesKey("import_sources")
     private val exclusionsKey = stringSetPreferencesKey("import_excluded_keywords")
     private val settings get() = preferences.data.catch {
@@ -43,6 +44,7 @@ class TtoMoneyApplication : Application() {
         val enabled = it[importKey] ?: false
         AutomaticImportSettings(
             enabled = enabled,
+            disclosureAccepted = it[disclosureKey] == true,
             selectedPackages = it[sourcesKey] ?: legacySources(enabled),
             excludedKeywords = it[exclusionsKey].orEmpty(),
         )
@@ -51,6 +53,10 @@ class TtoMoneyApplication : Application() {
     val failedImport = importFailure.asStateFlow()
 
     fun reportImportFailure() { importFailure.value = true }
+
+    suspend fun acceptImportDisclosure() {
+        preferences.edit { it[disclosureKey] = true }
+    }
 
     suspend fun setImportEnabled(enabled: Boolean) {
         preferences.edit {
