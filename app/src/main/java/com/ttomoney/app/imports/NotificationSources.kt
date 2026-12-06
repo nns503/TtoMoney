@@ -17,4 +17,5 @@ data class AutomaticImportSettings(
     val disclosureAccepted: Boolean = false,
     val selectedPackages: Set<String> = emptySet(),
     val excludedKeywords: Set<String> = emptySet(),
+    val excludedMerchants: Set<String> = emptySet(),
 )

@@ -21,6 +21,7 @@ internal fun ImportInbox(model: LedgerViewModel, pending: List<ImportCandidate>,
     val excluded by model.excludedImports.collectAsStateWithLifecycle()
     var showExcluded by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<ImportCandidate?>(null) }
+    var excludeMerchant by remember { mutableStateOf<ImportCandidate?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text("확인함", fontSize = 20.sp, fontWeight = FontWeight.Medium)
@@ -55,6 +56,9 @@ internal fun ImportInbox(model: LedgerViewModel, pending: List<ImportCandidate>,
                     Text(listOfNotNull(NotificationSource.find(candidate.source)?.label, candidate.date,
                         candidate.amount?.let(::money)).joinToString(" · ").ifBlank { "거래 정보가 부족해요." })
                     Text(candidate.reason.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    if (!showExcluded && !candidate.merchant.isNullOrBlank()) {
+                        TextButton(onClick = { selected = null; excludeMerchant = candidate }) { Text("이 가맹점 제외") }
+                    }
                 }
             },
             confirmButton = {
@@ -65,8 +69,33 @@ internal fun ImportInbox(model: LedgerViewModel, pending: List<ImportCandidate>,
             },
             dismissButton = {
                 if (showExcluded) TextButton(onClick = { selected = null }) { Text("닫기") }
-                else TextButton(onClick = { selected = null; model.exclude(candidate) }) { Text("제외") }
+                else TextButton(onClick = { selected = null; model.exclude(candidate) }) { Text("이번만 제외") }
             },
         )
     }
+    excludeMerchant?.let { candidate ->
+        MerchantExclusionDialog(
+            merchant = requireNotNull(candidate.merchant),
+            fromInbox = true,
+            onDismiss = { excludeMerchant = null },
+            onConfirm = {
+                model.addMerchantExclusion(requireNotNull(candidate.merchant), candidate)
+                excludeMerchant = null
+            },
+        )
+    }
+}
+
+@Composable
+internal fun MerchantExclusionDialog(merchant: String, fromInbox: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("이 가맹점을 제외할까요?") },
+        text = {
+            val timing = if (fromInbox) "이번 결제부터" else "다음 결제부터"
+            Text("${timing} ‘${merchant}’ 알림을 제외 내역으로 보내요. 설정에서 해제할 수 있어요.")
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("가맹점 제외") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
 }

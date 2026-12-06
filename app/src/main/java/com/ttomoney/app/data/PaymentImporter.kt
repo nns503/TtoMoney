@@ -47,6 +47,9 @@ interface ImportDao {
     @Query("SELECT * FROM import_candidates WHERE id = :id")
     suspend fun find(id: String): ImportCandidate?
 
+    @Query("SELECT merchant FROM import_candidates WHERE entryId = :entryId AND state = 'RECORDED' LIMIT 1")
+    suspend fun recordedMerchant(entryId: String): String?
+
     @Query("""SELECT e.id FROM import_candidates c JOIN entries e ON e.id = c.entryId
         WHERE c.approvalKey = :key AND e.kind = 'EXPENSE' AND e.date = :day AND e.amount = :amount
         LIMIT 1""")
@@ -69,6 +72,7 @@ class PaymentImporter(private val database: LedgerDatabase) {
 
     fun observePending() = imports.observePending()
     fun observeExcluded() = imports.observeExcluded()
+    suspend fun recordedMerchant(entryId: String) = imports.recordedMerchant(entryId)
 
     suspend fun receive(
         source: String,
@@ -77,13 +81,17 @@ class PaymentImporter(private val database: LedgerDatabase) {
         text: String,
         excludedKeywords: Set<String>,
         requireReview: Boolean = false,
+        excludedMerchants: Set<String> = emptySet(),
     ): ImportCandidate? {
         val receivedDate = Instant.ofEpochMilli(receivedAt).atZone(SEOUL).toLocalDate()
         val parsed = PaymentTextParser.parse(text, receivedDate.toString()) ?: return null
         val date = parseDate(parsed.date)
         val key = approvalKey(parsed, date)
         val id = fingerprint(source, deliveryKey, text)
-        val excluded = excludedKeywords.any { it.isNotBlank() && text.contains(it, ignoreCase = true) }
+        val merchant = parsed.merchant?.let(::merchantKey)
+        val merchantExcluded = merchant != null && excludedMerchants.any { merchantKey(it) == merchant }
+        val keywordExcluded = excludedKeywords.any { it.isNotBlank() && text.contains(it, ignoreCase = true) }
+        val excluded = merchantExcluded || keywordExcluded
         return database.withTransaction {
             imports.find(id)?.let { return@withTransaction it }
             val matched = if (!excluded && key != null && date != null && parsed.amount != null) {
@@ -92,7 +100,8 @@ class PaymentImporter(private val database: LedgerDatabase) {
             val possibleDuplicate = date != null && parsed.amount != null &&
                 ledger.matchingExpenses(date.toEpochDay(), parsed.amount).isNotEmpty()
             val reason = when {
-                excluded -> "제외 키워드에 해당해요."
+                merchantExcluded -> "제외한 가맹점이에요."
+                keywordExcluded -> "제외 키워드에 해당해요."
                 matched != null -> "같은 승인 내역에 연결했어요."
                 !parsed.eligibleForAutomaticEntry -> "승인·취소·환불 여부를 확인해 주세요."
                 parsed.amount == null || date == null || parsed.merchant == null -> "금액·거래일·가맹점을 확인해 주세요."
@@ -101,11 +110,11 @@ class PaymentImporter(private val database: LedgerDatabase) {
                 else -> null
             }
             val entry = if (reason == null && date != null && parsed.amount != null) {
-                val merchant = requireNotNull(parsed.merchant)
+                val recordedMerchant = requireNotNull(parsed.merchant)
                 LedgerEntry(
                     kind = EntryKind.EXPENSE, amount = parsed.amount, date = date,
-                    category = ledger.categoryForMerchant(merchant) ?: "미분류",
-                    title = merchant, createdAt = receivedAt, automatic = true,
+                    category = ledger.categoryForMerchant(recordedMerchant) ?: "미분류",
+                    title = recordedMerchant, createdAt = receivedAt, automatic = true,
                 ).also { ledger.save(it) }
             } else null
             val candidate = ImportCandidate(

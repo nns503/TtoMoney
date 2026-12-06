@@ -43,6 +43,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 
 internal fun money(value: Long): String = NumberFormat.getIntegerInstance(Locale.KOREA).format(value)
@@ -287,6 +288,14 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         if (it.duplicateEntries.isNotEmpty()) DuplicatePaymentDialog(it.duplicateEntries, model)
     }
     selectedEntry?.let { entry ->
+        val merchant by produceState<String?>(null, entry.id, entry.automatic) {
+            value = if (entry.automatic) {
+                try { model.recordedMerchant(entry.id) }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { null }
+            } else null
+        }
+        var confirmExclusion by remember(entry.id) { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { model.select(null) }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(entry.displayTitle, fontSize = 23.sp, fontWeight = FontWeight.Medium)
@@ -299,11 +308,20 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 if (entry.photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(entry.photos) { name -> PhotoThumbnail(DraftPhoto(storedName = name), model.photoStore, onClick = { previewPhoto = name }) }
                 }
+                if (!merchant.isNullOrBlank()) TextButton(onClick = { confirmExclusion = true }) { Text("이 가맹점 제외") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { model.delete(entry) }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { model.openEditor(entry) }) { Text("수정") }
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+        val merchantToExclude = merchant
+        if (confirmExclusion && merchantToExclude != null) {
+            MerchantExclusionDialog(merchantToExclude, fromInbox = false, onDismiss = { confirmExclusion = false }) {
+                model.addMerchantExclusion(merchantToExclude)
+                confirmExclusion = false
+                model.select(null)
             }
         }
     }

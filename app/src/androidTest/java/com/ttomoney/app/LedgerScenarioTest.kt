@@ -138,7 +138,7 @@ class LedgerScenarioTest {
             compose.onNodeWithText("확인함").performClick()
             waitForText("대기 1")
             compose.onNodeWithText("확인 필요한 결제").performClick()
-            compose.onNodeWithText("제외").performClick()
+            compose.onNodeWithText("이번만 제외").performClick()
             waitForText("제외 1")
             compose.onNodeWithText("제외 1").performClick()
             compose.onNodeWithText("확인 필요한 결제").performClick()

@@ -38,6 +38,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                     text = text,
                     excludedKeywords = settings.excludedKeywords,
                     requireReview = source == NotificationSource.KAKAO_TALK,
+                    excludedMerchants = settings.excludedMerchants,
                 )
             } catch (error: CancellationException) {
                 throw error

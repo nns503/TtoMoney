@@ -178,6 +178,18 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         application.setExcludedKeyword(value, enabled)
     }
 
+    suspend fun recordedMerchant(entryId: String): String? = importer.recordedMerchant(entryId)
+
+    fun addMerchantExclusion(merchant: String, candidate: ImportCandidate? = null) = importAction {
+        application.setExcludedMerchant(merchant, true)
+        if (candidate != null) importer.exclude(candidate.id)
+        events.send(LedgerEffect.Message("같은 가맹점의 결제 알림을 제외할게요."))
+    }
+
+    fun removeMerchantExclusion(merchant: String) = importAction {
+        application.setExcludedMerchant(merchant, false)
+    }
+
     fun previewPayment(text: String) = importer.preview(text)
 
     fun addCategory(name: String) = importAction {

@@ -187,19 +187,28 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
         }
     }
     SettingsHeading("자동 입력 제외")
-    settings.excludedKeywords.sorted().forEach { value ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("키워드 : $value", Modifier.weight(1f), fontSize = 13.sp)
-            TextButton(onClick = { model.setExcludedKeyword(value, false) }) { Text("삭제") }
-        }
+    Text("가맹점", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    Text("확인함이나 자동 입력된 내역에서 같은 가맹점의 결제를 제외할 수 있어요.", fontSize = 12.sp)
+    settings.excludedMerchants.sorted().forEach { merchant ->
+        ExclusionRow(merchant) { model.removeMerchantExclusion(merchant) }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(keyword, { keyword = it.take(40) }, Modifier.weight(1f), singleLine = true,
-            label = { Text("키워드") }, placeholder = { Text("충전") })
-        TextButton(enabled = keyword.isNotBlank(), onClick = {
-            model.setExcludedKeyword(keyword, true)
-            keyword = ""
-        }) { Text("키워드 추가") }
+    var showKeywords by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { showKeywords = !showKeywords }) {
+        Text("알림 문구 키워드 ${settings.excludedKeywords.size}개")
+    }
+    if (showKeywords) {
+        Text("키워드가 알림 문구에 포함되면 제외해요.", fontSize = 12.sp)
+        settings.excludedKeywords.sorted().forEach { value ->
+            ExclusionRow(value) { model.setExcludedKeyword(value, false) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(keyword, { keyword = it.take(40) }, Modifier.weight(1f), singleLine = true,
+                label = { Text("키워드") }, placeholder = { Text("충전") })
+            TextButton(enabled = keyword.isNotBlank(), onClick = {
+                model.setExcludedKeyword(keyword, true)
+                keyword = ""
+            }) { Text("키워드 추가") }
+        }
     }
     SettingsHeading("저장된 분류 규칙")
     if (rules.isEmpty()) {
@@ -213,6 +222,14 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
         }
     }
     PaymentPreview(model)
+}
+
+@Composable
+private fun ExclusionRow(label: String, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 13.sp)
+        TextButton(onClick = onRemove) { Text("삭제") }
+    }
 }
 
 @Composable

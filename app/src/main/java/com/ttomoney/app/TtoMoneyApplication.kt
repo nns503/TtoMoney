@@ -14,6 +14,7 @@ import com.ttomoney.app.data.PhotoStore
 import com.ttomoney.app.data.PaymentImporter
 import com.ttomoney.app.data.ledgerMigration1To2
 import com.ttomoney.app.data.ledgerMigration2To3
+import com.ttomoney.app.data.merchantKey
 import com.ttomoney.app.imports.AutomaticImportSettings
 import com.ttomoney.app.imports.NotificationSource
 import java.io.IOException
@@ -36,6 +37,7 @@ class TtoMoneyApplication : Application() {
     private val disclosureKey = booleanPreferencesKey("notification_access_disclosed")
     private val sourcesKey = stringSetPreferencesKey("import_sources")
     private val exclusionsKey = stringSetPreferencesKey("import_excluded_keywords")
+    private val merchantExclusionsKey = stringSetPreferencesKey("import_excluded_merchants")
     private val settings get() = preferences.data.catch {
         if (it is IOException) emit(emptyPreferences()) else throw it
     }
@@ -47,6 +49,7 @@ class TtoMoneyApplication : Application() {
             disclosureAccepted = it[disclosureKey] == true,
             selectedPackages = it[sourcesKey] ?: legacySources(enabled),
             excludedKeywords = it[exclusionsKey].orEmpty(),
+            excludedMerchants = it[merchantExclusionsKey].orEmpty(),
         )
     }
     private val importFailure = MutableStateFlow(false)
@@ -81,6 +84,15 @@ class TtoMoneyApplication : Application() {
             val previous = it[exclusionsKey].orEmpty()
             val remaining = previous.filterNot { value -> value.equals(clean, ignoreCase = true) }.toSet()
             it[exclusionsKey] = if (enabled) remaining + clean else remaining
+        }
+    }
+
+    suspend fun setExcludedMerchant(merchant: String, enabled: Boolean) {
+        val key = merchantKey(merchant)
+        if (key.isBlank()) return
+        preferences.edit {
+            val previous = it[merchantExclusionsKey].orEmpty().filterNot { value -> merchantKey(value) == key }.toSet()
+            it[merchantExclusionsKey] = if (enabled) previous + merchant.trim() else previous
         }
     }
 

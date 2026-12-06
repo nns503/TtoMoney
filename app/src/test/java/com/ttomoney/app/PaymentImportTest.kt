@@ -80,6 +80,20 @@ class PaymentImportTest {
         assertEquals(0, db.ledgerDao().getEntries().size)
     }
 
+    @Test fun merchantExclusionUsesTheParsedNameAndDoesNotMatchSimilarNames() = runBlocking {
+        val payment = approval.replace("오후커피", "Cafe One")
+        val rules = setOf("  CAFE   ONE ")
+        val excluded = importer.receive("card", "1", receivedAt, payment, emptySet(), excludedMerchants = rules)
+        assertEquals(ImportState.EXCLUDED, excluded?.state)
+        assertEquals("제외한 가맹점이에요.", excluded?.reason)
+        val allowed = importer.receive("card", "2", receivedAt, payment.replace("Cafe One", "Cafe One 지점"),
+            emptySet(), excludedMerchants = rules)
+        assertEquals(ImportState.RECORDED, allowed?.state)
+        val entry = db.ledgerDao().getEntries().single()
+        db.ledgerDao().save(entry.copy(title = "수정한 이름"))
+        assertEquals("Cafe One 지점", importer.recordedMerchant(entry.id))
+    }
+
     @Test fun clipboardWaitsForConfirmationWithoutInferringTheTransactionDate() = runBlocking {
         val candidate = importer.paste("오후커피 5,800원 승인 · 누적 128,000원")
         assertEquals(ImportState.REVIEW, candidate?.state)
