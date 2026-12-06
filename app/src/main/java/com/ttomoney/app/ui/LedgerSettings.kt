@@ -119,6 +119,7 @@ internal fun LedgerSettings(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("수입·지출, 분류, 메모와 직접 선택한 사진은 가계부 표시를 위해 기기에 저장해요.")
                     Text(IMPORT_DISCLOSURE)
+                    Text("기기 AI로 가맹점을 찾으면 복사한 결제 문구를 기기 안에서 처리해요. Google ML Kit는 앱·기기 정보와 성능·사용량 지표를 Google로 전송할 수 있어요.")
                     Text("설정에서 자동 등록을 끄거나 Android 설정에서 또머니의 알림 접근을 해제할 수 있어요.")
                     Text("기록은 거래 상세, 내역 목록 또는 설정의 기록 삭제에서 삭제할 수 있어요.")
                     TextButton(onClick = {

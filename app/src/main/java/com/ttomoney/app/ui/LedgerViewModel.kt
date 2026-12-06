@@ -12,6 +12,8 @@ import com.ttomoney.app.data.InputErrors
 import com.ttomoney.app.data.ImportCandidate
 import com.ttomoney.app.data.ImportConfirmation
 import com.ttomoney.app.imports.AutomaticImportSettings
+import com.ttomoney.app.imports.MerchantSuggestion
+import com.ttomoney.app.imports.OnDeviceMerchantAssistant
 import java.time.LocalDate
 import com.ttomoney.app.data.LedgerEntry
 import com.ttomoney.app.data.MoneyManagerBackup
@@ -44,6 +46,10 @@ data class EditorState(
     val candidate: ImportCandidate? = null,
     val rememberCategory: Boolean = false,
     val duplicateEntries: List<LedgerEntry> = emptyList(),
+    val canSuggestMerchant: Boolean = false,
+    val suggestingMerchant: Boolean = false,
+    val merchantSuggestion: String? = null,
+    val merchantSuggestionMessage: String? = null,
 )
 
 sealed interface LedgerEffect {
@@ -81,6 +87,8 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
     val failedImport = application.failedImport
     val photoStore get() = repository.photoStore
     private var loadJob: Job? = null
+    private var pastedPaymentText: String? = null
+    private var merchantSuggestionJob: Job? = null
 
     init { load() }
 
@@ -105,6 +113,7 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
     fun select(entry: LedgerEntry?) { _selected.value = entry }
 
     fun openEditor(entry: LedgerEntry? = null) {
+        clearMerchantSuggestion()
         _selected.value = null
         _editor.value = if (entry == null) EditorState() else EditorState(
             original = entry,
@@ -113,9 +122,20 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
         )
     }
 
-    fun closeEditor() { if (_editor.value?.saving != true) _editor.value = null }
+    fun closeEditor() {
+        if (_editor.value?.saving != true) {
+            clearMerchantSuggestion()
+            _editor.value = null
+        }
+    }
+
+    private fun clearMerchantSuggestion() {
+        merchantSuggestionJob?.cancel()
+        pastedPaymentText = null
+    }
 
     fun review(candidate: ImportCandidate) = importAction {
+        clearMerchantSuggestion()
         val category = importer.suggestedCategory(candidate.merchant) ?: "미분류"
         _editor.value = EditorState(
             candidate = candidate,
@@ -127,15 +147,20 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
     fun pastePayment(text: String) = importAction {
         val initial = _editor.value ?: return@importAction
         if (initial.saving || initial.original != null || initial.candidate != null) return@importAction
-        val candidate = importer.paste(text)
-        if (candidate == null) {
+        val parsed = importer.preview(text)
+        if (parsed == null) {
             if (_editor.value === initial) _editor.value = initial.copy(saveError = "결제 문구를 찾지 못했어요.")
             return@importAction
         }
+        val candidate = importer.paste(parsed)
         val category = importer.suggestedCategory(candidate.merchant) ?: initial.input.category
         if (_editor.value === initial) {
+            val canSuggest = parsed.eligibleForAutomaticEntry && candidate.amount != null &&
+                candidate.merchant == null && initial.input.title.isBlank()
+            pastedPaymentText = text.takeIf { canSuggest }
             _editor.value = initial.copy(
                 candidate = candidate,
+                canSuggestMerchant = canSuggest,
                 input = initial.input.copy(
                     amount = candidate.amount?.toString().orEmpty(),
                     date = candidate.date.orEmpty(),
@@ -146,6 +171,35 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
                 saveError = null,
             )
         }
+    }
+
+    fun suggestMerchant() {
+        val current = _editor.value ?: return
+        val text = pastedPaymentText ?: return
+        if (!current.canSuggestMerchant || current.saving || current.suggestingMerchant || current.input.title.isNotBlank()) return
+        _editor.value = current.copy(suggestingMerchant = true, merchantSuggestion = null, merchantSuggestionMessage = null)
+        merchantSuggestionJob = viewModelScope.launch {
+            val result = OnDeviceMerchantAssistant.suggest(text)
+            val latest = _editor.value?.takeIf { it.candidate?.id == current.candidate?.id } ?: return@launch
+            _editor.value = latest.copy(
+                suggestingMerchant = false,
+                merchantSuggestion = (result as? MerchantSuggestion.Found)?.name,
+                merchantSuggestionMessage = when (result) {
+                    is MerchantSuggestion.Found -> null
+                    MerchantSuggestion.NoMatch -> "가맹점을 찾지 못했어요. 내용을 직접 입력할 수 있어요."
+                    MerchantSuggestion.Unavailable -> "지금은 기기 AI를 사용할 수 없어요. 내용을 직접 입력할 수 있어요."
+                },
+            )
+        }
+    }
+
+    fun applyMerchantSuggestion() {
+        val current = _editor.value ?: return
+        val name = current.merchantSuggestion ?: return
+        if (current.saving || current.input.title.isNotBlank()) return
+        clearMerchantSuggestion()
+        _editor.value = current.copy(input = current.input.copy(title = name), canSuggestMerchant = false,
+            merchantSuggestion = null, merchantSuggestionMessage = null)
     }
 
     fun exclude(candidate: ImportCandidate) = importAction { importer.exclude(candidate.id) }
@@ -289,7 +343,10 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
             _editor.value = editor.copy(errors = errors)
             return
         }
-        _editor.value = editor.copy(saving = true, saveError = null)
+        clearMerchantSuggestion()
+        val savingEditor = editor.copy(suggestingMerchant = false, canSuggestMerchant = false, merchantSuggestion = null,
+            merchantSuggestionMessage = null)
+        _editor.value = savingEditor.copy(saving = true, saveError = null)
         viewModelScope.launch {
             try {
                 val candidate = editor.candidate
@@ -309,7 +366,7 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
                     }
                 }
                 if (duplicates.isNotEmpty()) {
-                    _editor.value = editor.copy(duplicateEntries = duplicates)
+                    _editor.value = savingEditor.copy(duplicateEntries = duplicates)
                     return@launch
                 }
                 if (!saved) {
@@ -321,7 +378,7 @@ class LedgerViewModel(private val application: TtoMoneyApplication) : ViewModel(
                 events.send(LedgerEffect.Message("저장했어요."))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _editor.value = editor.copy(saveError = "저장하지 못했어요. 사진을 확인하거나 제거한 뒤 다시 시도해 주세요. 입력 내용은 유지돼요.")
+                _editor.value = savingEditor.copy(saveError = "저장하지 못했어요. 사진을 확인하거나 제거한 뒤 다시 시도해 주세요. 입력 내용은 유지돼요.")
             }
         }
     }

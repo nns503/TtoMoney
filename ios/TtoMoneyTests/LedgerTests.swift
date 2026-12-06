@@ -17,6 +17,15 @@ import XCTest
         XCTAssertNil(PaymentParser.parse(approval.replacingOccurrences(of: "5,800원", with: "5,800원 6,000원"))?.amount)
     }
 
+    func testMerchantSuggestionMustBeCopiedFromTheMessage() {
+        let text = "결제 완료 5,800원\n구매한 곳은 오후커피"
+        XCTAssertEqual(PaymentParser.verifiedMerchant(in: text, output: "\"오후커피\""), "오후커피")
+        XCTAssertNil(PaymentParser.verifiedMerchant(in: text, output: "새로운 카페"))
+        XCTAssertNil(PaymentParser.verifiedMerchant(in: text, output: "5,800"))
+        XCTAssertNil(PaymentParser.verifiedMerchant(in: text, output: "NONE"))
+        XCTAssertNil(PaymentParser.verifiedMerchant(in: text, output: "5,800원\n구매한 곳은 오후커피"))
+    }
+
     func testSeoulWeekAndYearBoundary() throws {
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-31T15:03:00Z"))
         let shorter = approval.replacingOccurrences(of: "2026/12/05", with: "01/01")

@@ -51,11 +51,38 @@ class LedgerFlowTest {
         compose.onNodeWithText("결제 문구 붙여넣기").performClick()
         field("금액").assertTextContains("11901")
         field("내용").assertTextContains("(주)샘플가맹점")
+        compose.onNodeWithText("기기 AI로 가맹점 찾기").assertDoesNotExist()
         compose.onNodeWithText(day.toString()).assertIsDisplayed()
         compose.onNodeWithText("문자에 연도가 없어 날짜를 추정했어요. 저장 전에 확인해 주세요.").assertIsDisplayed()
         screenshot("record-editor-paste.png")
         compose.onNodeWithText("취소").performClick()
         compose.onNodeWithText("(주)샘플가맹점").assertDoesNotExist()
+    }
+
+    @Test fun localAiIsOptionalAndDoesNotOverwriteTheDraft() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("기록 추가").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("기록 추가").performClick()
+        val date = LocalDate.now(ZoneId.of("Asia/Seoul"))
+        compose.runOnIdle {
+            compose.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                ClipData.newPlainText("가상 결제", "결제 완료 3,700원\n$date\n구매한 곳은 오후커피"),
+            )
+        }
+        compose.onNodeWithText("결제 문구 붙여넣기").performClick()
+        field("금액").assertTextContains("3700")
+        compose.onNodeWithText(date.toString()).assertIsDisplayed()
+        compose.onNodeWithText("기기 AI로 가맹점 찾기").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("기기 AI로 가맹점을 찾는 중…").fetchSemanticsNodes().isEmpty()
+        }
+        field("금액").assertTextContains("3700")
+        compose.onNodeWithText("오후커피", useUnmergedTree = true).assertDoesNotExist()
+        field("내용").performTextInput("직접 가맹점 입력")
+        field("내용").assertTextContains("직접 가맹점 입력")
+        compose.onNodeWithText("취소").performClick()
+        compose.onNodeWithText("직접 가맹점 입력").assertDoesNotExist()
     }
 
     @Test fun pastedPaymentPreviewCanLinkToAnExistingExpense() {

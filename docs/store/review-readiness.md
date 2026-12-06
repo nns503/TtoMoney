@@ -17,7 +17,7 @@
 - 패키지 `com.ttomoney.app`, 버전 0.1.0, 버전 코드 1. 신규 제출의 API 36 요건과 현재 대상 SDK가 일치한다. [Google Play 대상 API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)
 - `./gradlew :app:bundleRelease`로 생성한 AAB에 개발자의 업로드 키 서명이 필요하다. 기존 콘솔 빌드가 있다면 버전 코드와 업로드 키를 대조한 뒤 새 후보를 만든다. [Android 배포용 서명](https://developer.android.com/studio/publish/app-signing)
 - 목록에는 512×512 아이콘, 1024×500 피처 그래픽, 앱 동작을 보여주는 휴대전화 스크린샷을 사용한다. [Google Play 목록 자료](https://support.google.com/googleplay/android-developer/answer/9866151)
-- Data safety 초안은 이 릴리스의 기기 내 처리 기준으로 수집·공유 없음이다. 실제 릴리스 AAB의 권한·SDK 구성과 공개 지원 페이지를 대조한다. 알림 접근과 기기 내 저장은 앱과 정책 페이지에 설명한다. [Data safety 적용 범위](https://support.google.com/googleplay/android-developer/answer/10787469) · [인앱 안내와 동의](https://support.google.com/googleplay/android-developer/answer/11150561)
+- Data safety 초안에 Android ML Kit 진단·사용량 지표를 반영한다. 결제 문구와 모델 결과는 기기에서 처리한다. 제출 전 실제 릴리스 AAB의 권한·SDK 구성과 공개 지원 페이지를 대조한다. [ML Kit 데이터 공개 안내](https://developers.google.com/ml-kit/android-data-disclosure) 알림 접근과 기기 내 저장은 앱과 정책 페이지에 설명한다. [Data safety 적용 범위](https://support.google.com/googleplay/android-developer/answer/10787469) · [인앱 안내와 동의](https://support.google.com/googleplay/android-developer/answer/11150561)
 - 금융 기능 선언에는 개인 가계부의 기록·집계 기능을 기재하고 콘솔의 기타 금융 지원 항목에 해당하는지 검토한다. 현재 제품에 결제 실행·송금·대출·투자·금융 자문이 없다. [금융 기능 선언](https://support.google.com/googleplay/android-developer/answer/13849271)
 - 2023-11-13 이후 개설된 개인 계정이라면 비공개 테스트에서 12명이 연속 14일 참여한 뒤 프로덕션 접근을 신청한다. 이 앱의 계정 유형과 트랙 상태는 확인 전이다. [신규 개인 계정 테스트 요건](https://support.google.com/googleplay/android-developer/answer/14151465)
 

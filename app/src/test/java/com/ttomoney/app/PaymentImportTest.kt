@@ -8,6 +8,7 @@ import com.ttomoney.app.data.EntryKind
 import com.ttomoney.app.data.ImportConfirmation
 import com.ttomoney.app.data.LedgerEntry
 import com.ttomoney.imports.PaymentTextParser
+import com.ttomoney.app.imports.OnDeviceMerchantAssistant
 import com.ttomoney.app.data.ImportState
 import com.ttomoney.app.data.LedgerDatabase
 import com.ttomoney.app.data.PaymentImporter
@@ -94,6 +95,15 @@ class PaymentImportTest {
         val entry = db.ledgerDao().getEntries().single()
         db.ledgerDao().save(entry.copy(title = "수정한 이름"))
         assertEquals("Cafe One 지점", importer.recordedMerchant(entry.id))
+    }
+
+    @Test fun merchantSuggestionsMustComeVerbatimFromTheMessage() {
+        val text = "결제 완료 5,800원\n구매한 곳은 오후커피"
+        assertEquals("오후커피", OnDeviceMerchantAssistant.verifiedName(text, "\"오후커피\""))
+        assertNull(OnDeviceMerchantAssistant.verifiedName(text, "새로운 카페"))
+        assertNull(OnDeviceMerchantAssistant.verifiedName(text, "5,800"))
+        assertNull(OnDeviceMerchantAssistant.verifiedName(text, "NONE"))
+        assertNull(OnDeviceMerchantAssistant.verifiedName(text, "5,800원\n구매한 곳은 오후커피"))
     }
 
     @Test fun clipboardWaitsForConfirmationWithoutInferringTheTransactionDate() = runBlocking {

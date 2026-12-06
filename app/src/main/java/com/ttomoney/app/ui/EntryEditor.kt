@@ -166,6 +166,19 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                                 style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (editor.canSuggestMerchant && input.title.isBlank()) {
+                        val suggestion = editor.merchantSuggestion
+                        when {
+                            editor.suggestingMerchant -> Text("기기 AI로 가맹점을 찾는 중…", style = LedgerType.caption)
+                            suggestion != null -> TextButton(onClick = model::applyMerchantSuggestion) {
+                                Text("AI 제안 사용 · $suggestion")
+                            }
+                            else -> TextButton(onClick = model::suggestMerchant) { Text("기기 AI로 가맹점 찾기") }
+                        }
+                        editor.merchantSuggestionMessage?.let {
+                            Text(it, style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     LedgerChoices(EntryKind.entries.map { it.label }, input.kind.ordinal,
                         onSelect = { model.updateInput(input.copy(kind = EntryKind.entries[it])) },
                         enabled = !editor.saving)

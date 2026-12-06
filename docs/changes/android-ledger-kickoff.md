@@ -281,3 +281,9 @@ Android 알림 접근 설정 전에 기기 내 처리·저장 범위를 설명�
 - 먼저 도착한 대기 알림도 확정 기록이 생기면 같은 조건으로 재확인한다. 가맹점·금액·일자와 추가된 결제 시각·카카오톡 지정 채널만 비교하며 원문은 저장하지 않는다. DB 4 전환에서는 새 컬럼을 비워 두고 기존 내역·후보 상태를 보존한다.
 - 사용자가 선택할 수 있는 출처에 KB Pay, 현대카드, 모니모, 신한 슈퍼SOL을 추가했다. 각 앱의 실제 푸시 형식 검증 전에는 신규 결제 후보를 확인함으로 보낸다. [KB Pay](https://play.google.com/store/apps/details?id=com.kbcard.cxh.appcard) · [현대카드](https://play.google.com/store/apps/details?id=com.hyundaicard.appcard) · [모니모](https://play.google.com/store/apps/details?id=net.ib.android.smcard) · [신한 슈퍼SOL](https://play.google.com/store/apps/details?id=com.shinhan.sbanking)
 - 단위 테스트 39개와 Android 계측 테스트 15개를 통과했다. Android 15 에뮬레이터의 시스템 리스너로 카카오톡 합성 알림 두 건 뒤에 카드 승인 알림을 보내 가계부 1건·대기 0건을 확인했다. KB Pay 합성 알림은 일치 시 연결되고 시각·가맹점이 다르면 79점으로 대기에 남았다. 실제 금융앱 푸시 조합은 실기기 확인이 남아 있다.
+
+## 기기 AI 가맹점 제안 · 2026-12-06
+
+- 결제 문구 붙여넣기에서 규칙으로 승인금액을 읽었으나 가맹점을 찾지 못했을 때 화면에서 직접 기기 AI를 호출할 수 있다. 복사한 문구에 실제로 있는 한 줄만 제안하고, 사용자가 적용해야 기록의 내용에 들어간다. 지원 모델을 사용할 수 없으면 직접 입력을 안내한다.
+- Android는 Kotlin 빌드와 호환되는 ML Kit Prompt SDK의 Gemini Nano 연동을 사용한다. iOS는 iOS 26 이상에서 Apple Intelligence가 준비된 경우 Foundation Models의 기기 모델을 사용한다. 금액·날짜 파싱, 알림 백그라운드 처리, 중복 판정에는 기존 규칙을 사용한다. [Google ML Kit](https://developers.google.com/ml-kit/genai/prompt/android) · [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)
+- 결제 문구와 응답은 기기에서 처리한다. ML Kit의 앱·기기 정보와 성능·사용량 진단 지표는 Android 개인정보 안내와 스토어 준비 문서에 반영했다. [ML Kit 데이터 안내](https://developers.google.com/ml-kit/android-data-disclosure)

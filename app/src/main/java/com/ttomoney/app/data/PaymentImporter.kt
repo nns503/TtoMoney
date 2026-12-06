@@ -211,8 +211,10 @@ class PaymentImporter(private val database: LedgerDatabase) {
 
     private data class NotificationMatch(val entryId: String? = null, val score: Int? = null)
 
-    fun paste(text: String, today: LocalDate = LocalDate.now(SEOUL)): ImportCandidate? {
-        val parsed = PaymentTextParser.parse(text) ?: return null
+    fun paste(text: String, today: LocalDate = LocalDate.now(SEOUL)): ImportCandidate? =
+        PaymentTextParser.parse(text)?.let { paste(it, today) }
+
+    internal fun paste(parsed: ParsedPayment, today: LocalDate = LocalDate.now(SEOUL)): ImportCandidate {
         val explicit = parseDate(parsed.date)
         val date = explicit ?: parsed.shortDate?.let { suggestDate(it, today) }
         val reason = when {

@@ -17,6 +17,10 @@ struct EntryEditor: View {
     @State private var loading = false
     @State private var matches: [LedgerEntry] = []
     @State private var compare = false
+    @State private var pastedPaymentText: String?
+    @State private var merchantSuggestion: String?
+    @State private var merchantSuggestionTask: Task<Void, Never>?
+    @State private var merchantSuggestionMessage: String?
 
     init(original: LedgerEntry?, initialCandidate: PaymentCandidate?) {
         self.original = original
@@ -44,6 +48,7 @@ struct EntryEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("저장") { save() }.disabled(loading) }
             }
             .onChange(of: picks) { _, items in loadPhotos(items) }
+            .onDisappear { merchantSuggestionTask?.cancel() }
             .confirmationDialog("같은 결제인가요?", isPresented: $compare, titleVisibility: .visible) {
                 ForEach(matches) { entry in
                     Button("\(entry.displayTitle) \(money(entry.amount))에 연결") { link(entry) }
@@ -70,6 +75,21 @@ struct EntryEditor: View {
             }.accessibilityIdentifier("payment-paste")
         }
         if let candidate { Text(candidate.reason).font(.footnote).foregroundStyle(.secondary) }
+        if pastedPaymentText != nil && draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if merchantSuggestionTask != nil {
+                ProgressView("기기 AI로 가맹점을 찾는 중…")
+            } else if let merchantSuggestion {
+                Button("AI 제안 사용 · \(merchantSuggestion)") {
+                    draft.title = merchantSuggestion
+                    pastedPaymentText = nil
+                }
+            } else {
+                Button("기기 AI로 가맹점 찾기", action: suggestMerchant)
+            }
+            if let merchantSuggestionMessage {
+                Text(merchantSuggestionMessage).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
         Picker("종류", selection: $draft.kind) {
             ForEach(EntryKind.allCases) { kind in Text(kind.rawValue).tag(kind) }
         }.pickerStyle(.segmented)
@@ -149,6 +169,9 @@ struct EntryEditor: View {
             return
         }
         candidate = PaymentCandidate(payment: payment, source: "붙여넣기")
+        if payment.approved, payment.amount != nil, payment.merchant == nil, draft.title.isEmpty {
+            pastedPaymentText = text
+        }
         draft.amount = payment.amount.map(String.init) ?? ""
         if let day = payment.day { draft.day = day }
         needsDate = payment.day == nil
@@ -157,6 +180,26 @@ struct EntryEditor: View {
             draft.category = try? LedgerStore.category(for: merchant, in: context)
         }
         error = nil
+    }
+
+    private func suggestMerchant() {
+        guard let text = pastedPaymentText, merchantSuggestionTask == nil else { return }
+        merchantSuggestionMessage = nil
+        merchantSuggestionTask = Task {
+            defer { merchantSuggestionTask = nil }
+            do {
+                let suggestion = try await PaymentParser.suggestMerchant(from: text)
+                try Task.checkCancellation()
+                merchantSuggestion = suggestion
+                if suggestion == nil {
+                    merchantSuggestionMessage = "가맹점을 찾지 못했어요. 내용을 직접 입력할 수 있어요."
+                }
+            } catch {
+                if !Task.isCancelled {
+                    merchantSuggestionMessage = "지금은 기기 AI를 사용할 수 없어요. 내용을 직접 입력할 수 있어요."
+                }
+            }
+        }
     }
 
     private func save(allowDuplicate: Bool = false) {
