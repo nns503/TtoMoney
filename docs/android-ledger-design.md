@@ -15,6 +15,8 @@
 | iOS | iOS 27의 단축어 **알림 자동화**를 연결해 지원 결제 알림을 자동 등록하는 것이 첫 버전 목표다. 실제 지원 앱과 잠금 상태 동작은 실기기에서 확인한다. 구형 iOS·미설정 기기·미지원 앱에서는 빠른 직접 입력과 결제 문구 붙여넣기를 제공한다. [iOS 27 단축어 변경사항](https://support.apple.com/ko-kr/149045) |
 | 후속 | 계정, 클라우드 동기화, 초대 기반의 읽기 전용 공유, AI. 기기 변경에 대비한 파일 백업·복원은 별도 사용자 흐름이며 출시 범위는 검토한다. |
 
+**현재 구현.** Android는 기존 Kotlin·Compose·Room을 사용한다. iOS MVP는 SwiftUI·SwiftData로 구현하고, Swift 결제 파서는 Android와 같은 승인·날짜·중복 기준을 따른다. 두 플랫폼은 각자 기기 내 저장소를 사용한다. 아래 공통화 방안은 후속 기술 검토안이다.
+
 기술 제안은 Kotlin Multiplatform과 Compose Multiplatform이다. 기존 Kotlin 거래 검증·달력 계산·Compose 화면을 검토해 공통 코드로 옮긴다. 알림 권한·리스너는 Android에, 사진 선택기·파일 경로는 플랫폼별 코드에 둔다. Room의 Kotlin Multiplatform 지원을 사용해 양쪽에 공통 SQLite 스키마를 두는 쪽부터 검증한다. [Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/) · [Room KMP](https://developer.android.com/kotlin/multiplatform/room)
 
 | 로컬 저장 제안 | 역할 |
@@ -34,7 +36,7 @@
 
 ### 결제 문구 붙여넣기
 
-iOS·Android 공통 첫 버전 제안은 `+ → 붙여넣기 → 추출한 값 확인·수정 → 저장`이다. 사용자가 붙여넣은 텍스트만 읽는다. iOS는 시스템 붙여넣기 컨트롤을 쓰고, 받은 텍스트를 Android와 같은 Kotlin 파서로 넘긴다. 입력 경로별로 파서를 복제하지 않고 알림과 붙여넣기의 원천 정보 차이는 별도로 보관한다. [Apple 붙여넣기 컨트롤](https://developer.apple.com/documentation/uikit/uipastecontrol)
+iOS·Android 공통 첫 버전 제안은 `+ → 붙여넣기 → 추출한 값 확인·수정 → 저장`이다. 사용자가 붙여넣은 텍스트만 읽는다. iOS는 시스템 붙여넣기 컨트롤을 쓰고 Swift 파서로 넘긴다. iOS 붙여넣기·App Intent는 같은 파서를 쓰며, Android는 기존 Kotlin 파서를 사용한다. [Apple 붙여넣기 컨트롤](https://developer.apple.com/documentation/uikit/uipastecontrol)
 
 - 카드사·페이별 형식과 `승인`, `취소`, `원`, `누적` 같은 문맥으로 거래 종류와 금액·일자·가맹점을 추출한다. 승인금액과 누적 이용액 등 후보가 여러 개일 때 확정할 수 없는 값은 비워 두고 사용자가 수정할 수 있게 한다. 결제 문구로 해석할 수 없는 텍스트는 저장 대상에서 제외한다.
 - 붙여넣은 내용은 미리보기로 보여주고 사용자가 저장한다. 이미 알림으로 가져온 거래와 확실히 동일하면 기존 기록을 보여주고, 중복 여부가 애매하면 두 내역을 비교할 수 있게 한다.
@@ -48,11 +50,11 @@ iOS·Android 공통 첫 버전 제안은 `+ → 붙여넣기 → 추출한 값 �
 | 카드 결제 SMS·Apple Pay | 구형 iOS 또는 알림 본문이 부족한 경우 별도 후보로 검증한다. 메시지 또는 지갑 거래 자동화에서 필요한 본문·거래 필드가 전달될 때 같은 가져오기 동작을 사용한다. [메시지 자동화](https://support.apple.com/guide/shortcuts/communication-triggers-apdd711f9dff/ios) · [지갑 거래 자동화](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios) |
 | 직접 가져오기 | `+`에서 빠른 입력 또는 결제 문구 붙여넣기를 제공하는 제안이다. 자료를 공유할 수 있는 앱에서는 공유 메뉴에서 전달하는 안도 검토한다. 복사할 문구가 없는 경우 사용자가 고른 결제 화면 캡처에서 기기 내 문자 인식으로 값을 제안하고 저장 전에 보여주는 방식을 검토한다. 지원 기종의 동작 버튼이나 뒷면 탭은 이 화면을 바로 여는 선택지다. [공유 메뉴에서 단축어 실행](https://support.apple.com/en-gb/guide/shortcuts/apd163eb9f95/9.0/ios/26) · [Apple Vision 문자 인식](https://developer.apple.com/documentation/vision/recognizing-text-in-images) · [뒷면 탭](https://support.apple.com/guide/shortcuts/run-shortcuts-tapping-iphone-apd897693606/ios) |
 
-`결제 가져오기`는 Swift App Intent로 공개하고, Android 알림과 iOS 입력을 공통 Kotlin 후보 처리로 연결하는 제안이다. 수신 시각과 실제 결제일은 따로 해석한다. 같은 이벤트 재처리는 로컬에서 막고, 서로 다른 출처에서 온 내역은 결제수단·승인 식별자 등 이용 가능한 강한 근거로 연결한다. 금액·시각만 비슷하면 확인함으로 보낸다. 충전·취소·환불은 결제 승인과 구분한다. [Apple App Intents](https://developer.apple.com/documentation/appintents/creating-your-first-app-intent)
+`결제 가져오기`는 Swift App Intent로 공개했다. iOS에서는 단축어 입력을 SwiftData의 거래·확인함 처리에 연결한다. 수신 시각과 실제 결제일은 따로 해석한다. 같은 이벤트 재처리는 로컬에서 막고, 서로 다른 출처에서 온 내역은 결제수단·승인 식별자 등 이용 가능한 강한 근거로 연결한다. 금액·시각만 비슷하면 확인함으로 보낸다. 충전·취소·환불은 결제 승인과 구분한다. [Apple App Intents](https://developer.apple.com/documentation/appintents/creating-your-first-app-intent)
 
 실기기 검증은 기기·iOS 버전을 기록한 뒤 카드사 앱 한 곳과 페이 앱 한 곳에서 시작한다. 알림이 도착할 때 단축어 실행, 본문과 금액·거래일·가맹점의 전달 여부, 화면 잠금·앱이 전면에 없는 상태에서의 저장, 미리보기 설정의 영향, 한 결제의 카드사·페이 알림이 둘 다 왔을 때의 결과를 확인한다. 카톡은 결제 알림톡과 일반 메시지가 섞이므로 지정한 결제 발신자·문구의 사례를 일반 메시지와 함께 비교한다. 자동화가 켜져 있어도 본문이나 필수 값이 부족하면 확인함 또는 직접 입력으로 이어진다. 실제 카드사·페이·카톡 알림으로 이 시나리오를 실행한 상태는 아니다.
 
-구현 첫 단위는 **지원 결제 알림 한 건 → 공통 Kotlin 규칙 → 기기 DB 자동 등록 → 앱을 열어 내역과 합계 확인**이다. 초기 지원 범위는 카드사 앱 한 곳의 결제 승인으로 좁혀 검증하고, 페이 앱과 카드사 알림이 함께 도착하는 사례를 이어서 본다. Android 알림 리스너와 iOS 27 단축어의 잠금·백그라운드 경로는 병행해 확인한다. 일반 알림 제외, 같은 알림 두 번 수신 시 한 건, 같은 금액의 실제 두 결제는 두 건, 필수 값 부족 시 합계 미반영을 첫 버전 완료 조건으로 둔다. 기기별 확인을 통과한 앱과 알림 유형을 지원 목록에 표시한다.
+구현 첫 단위는 **지원 결제 알림 한 건 → 기기 내 규칙 → 기기 DB 자동 등록 → 앱을 열어 내역과 합계 확인**이다. 초기 지원 범위는 카드사 앱 한 곳의 결제 승인으로 좁혀 검증하고, 페이 앱과 카드사 알림이 함께 도착하는 사례를 이어서 본다. Android 알림 리스너와 iOS 27 단축어의 잠금·백그라운드 경로는 병행해 확인한다. 일반 알림 제외, 같은 알림 두 번 수신 시 한 건, 같은 금액의 실제 두 결제는 두 건, 필수 값 부족 시 합계 미반영을 첫 버전 완료 조건으로 둔다. 기기별 확인을 통과한 앱과 알림 유형을 지원 목록에 표시한다.
 
 ## 기존 Android 프로토타입 설계
 
