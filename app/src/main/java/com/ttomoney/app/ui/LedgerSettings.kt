@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,47 +57,58 @@ internal fun LedgerSettings(
     var showTheme by rememberSaveable { mutableStateOf(false) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = LedgerSpace.gutter).padding(top = LedgerSpace.related)) {
-        SettingsRow("화면 모드", detail = if (dark) "다크 모드 사용 중" else "라이트 모드 사용 중",
-            expanded = showTheme, onClick = { showTheme = !showTheme })
-        if (showTheme) {
-            LedgerChoices(
-                labels = listOf("라이트", "다크"),
-                selectedIndex = if (dark) 1 else 0,
-                onSelect = { model.setDarkMode(it == 1) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = LedgerSpace.related),
-            )
-        }
-        HorizontalDivider()
-        SettingsRow("분류 관리", expanded = showCategories, onClick = { showCategories = !showCategories })
-        if (showCategories) {
-            Column(Modifier.padding(bottom = LedgerSpace.row)) { CategorySettings(model) }
-        }
-        HorizontalDivider()
-        SettingsRow("자동 입력 설정", expanded = showImports, onClick = { showImports = !showImports })
-        if (showImports) {
-            Column(Modifier.padding(bottom = LedgerSpace.row)) {
-                AutomaticImportSettingsPanel(model, hasNotificationAccess)
-            }
-        }
-        HorizontalDivider()
-        BackupImportSettings(model)
-        HorizontalDivider()
-        SettingsRow("기록 삭제", expanded = showDelete, detail = "날짜, 월 또는 전체 거래", enabled = entriesReady,
-            onClick = { showDelete = !showDelete })
-        if (showDelete) LedgerDeletionSettings(entries, dark, onDelete)
-        HorizontalDivider()
-        SettingsRow("개인정보 처리 안내", detail = "기록과 사진은 이 기기에 저장돼요.",
-            onClick = { showPrivacy = true })
-        HorizontalDivider()
+    BoxWithConstraints(modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 32.dp, bottom = LedgerSpace.gutter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(LedgerSpace.related),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                .padding(horizontal = LedgerSpace.gutter).padding(top = LedgerSpace.related),
         ) {
-            LedgerWordmark()
-            Text("Made by nsleep · © 2026", style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsRow("화면 모드", detail = if (dark) "다크 모드 사용 중" else "라이트 모드 사용 중",
+                expanded = showTheme, onClick = { showTheme = !showTheme })
+            if (showTheme) {
+                LedgerChoices(
+                    labels = listOf("라이트", "다크"),
+                    selectedIndex = if (dark) 1 else 0,
+                    onSelect = { model.setDarkMode(it == 1) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = LedgerSpace.related),
+                )
+            }
+            HorizontalDivider()
+            SettingsRow("분류 관리", expanded = showCategories, onClick = { showCategories = !showCategories })
+            if (showCategories) {
+                Column(Modifier.padding(bottom = LedgerSpace.row)) { CategorySettings(model) }
+            }
+            HorizontalDivider()
+            SettingsRow("자동 입력 설정", expanded = showImports, onClick = { showImports = !showImports })
+            if (showImports) {
+                Column(Modifier.padding(bottom = LedgerSpace.row)) {
+                    AutomaticImportSettingsPanel(model, hasNotificationAccess)
+                }
+            }
+            HorizontalDivider()
+            BackupImportSettings(model)
+            HorizontalDivider()
+            SettingsRow("기록 삭제", expanded = showDelete, detail = "날짜, 월 또는 전체 거래", enabled = entriesReady,
+                onClick = { showDelete = !showDelete })
+            if (showDelete) LedgerDeletionSettings(entries, dark, onDelete)
+            HorizontalDivider()
+            SettingsRow("개인정보 처리 안내", detail = "기록과 사진은 이 기기에 저장돼요.",
+                onClick = { showPrivacy = true })
+            HorizontalDivider()
+            Spacer(Modifier.weight(1f))
+            Column(
+                Modifier.fillMaxWidth().padding(top = 32.dp, bottom = LedgerSpace.gutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LedgerSpace.related),
+            ) {
+                LedgerWordmark()
+                Text("Made by nsleep", style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Copyright © 2026 nsleep. All rights reserved.",
+                    style = LedgerType.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
     if (showPrivacy) {

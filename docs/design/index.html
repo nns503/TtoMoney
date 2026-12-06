@@ -73,7 +73,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
       <tr><td>간격</td><td>4 / 8 / 12 / 16 / 20 / 24 dp</td><td>인접 칩 · 묶음 · 폼 요소 · 본문 여백 · 상세 패딩 · 로고 여백. 화면별 3 / 5 / 6 / 9 dp 값은 아래 명세 적용</td></tr>
       <tr><td>모서리</td><td>3 / 6 / 8 / 12 / 16 dp</td><td>보조 태그 · 연간 칸 · 일자 칸 및 안내 배너 · 입력란 · 금액과 사진 확대 표면</td></tr>
       <tr><td>기본 컴포넌트</td><td>Compose Material3 · Android 시스템 UI</td><td>경고창, 바텀시트, 칩, 스위치, 입력란의 안쪽 치수와 상태색은 Material3 기본값을 사용해요. 날짜 선택·파일 선택·시스템 공유는 Android가 그려요.</td></tr>
-      <tr><td>하단바</td><td>다섯 칸 동일 너비 · 최소 64 dp · 아이콘 22 dp · 라벨 12 sp</td><td>구분선과 시스템 인셋을 둔 텍스트·아이콘 탭. 순서 통계 → 내역 → 홈 → 확인함 → 설정. 5개 아이콘은 24 × 24 격자와 1.8의 둥근 선을 공유해요. 각 아이콘 영역은 44 × 28 dp이며 중앙 홈에만 배경색을 적용해요. 대기 건수는 확인함에 표시해요.</td></tr>
+      <tr><td>하단바</td><td>다섯 칸 동일 너비 · 최소 64 dp · 아이콘 22 dp · 라벨 12 sp</td><td>구분선과 시스템 인셋을 둔 텍스트·아이콘 탭. 순서 통계 → 내역 → 홈 → 확인함 → 설정. 5개 아이콘은 24 × 24 격자와 1.8의 둥근 선을 공유해요. 각 아이콘 영역은 44 × 28 dp예요. 현재 탭은 채운 아이콘과 굵은 라벨을 강조색으로 표시해요. 대기 건수는 확인함에 표시해요.</td></tr>
       <tr><td>기록 추가 버튼</td><td>최소 48 dp · 아이콘 20 dp · 글자와 6 dp 간격</td><td>홈·내역 하단바 바로 위에 ‘+ 기록하기’ 고정. 동작 줄 좌우 20 dp, 상하 8 dp. 목록을 내리면 같은 줄 왼쪽에 ‘맨 위로’ 표시</td></tr>
       <tr><td>합계</td><td>내역 두 칸 1:1 · 열 간 20 dp · 위 20 dp, 아래 12 dp</td><td>왼쪽 수입, 오른쪽 지출. 0이어도 두 칸 유지. 숫자는 천 단위 콤마, 본문에 통화 단위 행 생략</td></tr>
       <tr><td>터치 기준</td><td>Android 목표 48 × 48 dp · iOS 권장 44 × 44 pt</td><td>작은 글자와 터치 영역을 따로 잡아요. Android 날짜 셀의 구현 높이는 44 dp여서 실제 터치 영역은 별도 확인 대상이에요. <a href="https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets">Android</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple</a></td></tr>
@@ -162,7 +162,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/delete-confirm.webp"><img loading="lazy" src="assets/delete-confirm.webp" width="648" height="1440" alt="삭제 건수와 선택 범위를 보여주는 최종 확인 화면"></a><figcaption>삭제 최종 확인</figcaption></figure>
   </div>
   <dl class="spec">
-    <dt>설정 첫 화면</dt><dd>좌우 20 dp. 화면 모드부터 시작하고 분류·자동 입력·백업·기록 삭제·개인정보는 같은 전체 너비 행으로 이어져요. 화면 모드를 펼치면 라이트·다크를 고를 수 있어요. 마지막 구분선 아래 32 dp를 띄우고, 중앙에 심벌 30 dp와 또머니 24 sp, ‘Made by nsleep · © 2026’ 12 sp를 표시해요.</dd>
+    <dt>설정 첫 화면</dt><dd>좌우 20 dp. 화면 모드부터 시작하고 분류·자동 입력·백업·기록 삭제·개인정보는 같은 전체 너비 행으로 이어져요. 화면 모드를 펼치면 라이트·다크를 고를 수 있어요. 또머니 로고와 크레딧은 화면 맨 아래에 놓아요. 설정이 길어지면 끝까지 내려서 볼 수 있어요. 심벌 30 dp, 또머니 24 sp, ‘Made by nsleep’과 ‘Copyright © 2026 nsleep. All rights reserved.’는 12 sp예요.</dd>
     <dt>기록 삭제</dt><dd>특정 날짜·특정 월·전체 범위로 건수를 미리 확인하고, 확인 대화상자에서 삭제해요.</dd>
     <dt>분류 관리</dt><dd>분류 이름 14 sp. 이름 변경·숨기기. 이름 입력과 추가 버튼 간 8 dp. 내역에 쓰인 분류를 숨겨도 해당 거래의 분류는 유지</dd>
     <dt>자동 등록</dt><dd>스위치 행 최소 높이 48 dp. 권한 안내 12 sp. 최초 활성화 또는 권한 접근 전 동의 대화상자. Android 알림 접근을 설정하고 돌아오면 권한 상태 갱신</dd>
@@ -204,14 +204,17 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 
 <section id="statistics" aria-labelledby="statistics-title">
   <h2 id="statistics-title">통계</h2>
-  <div class="screen">
-    <figure><a class="shot" href="assets/statistics.webp"><img loading="lazy" src="assets/statistics.webp" width="648" height="1440" alt="순금액과 최근 여섯 달 지출, 분류별 지출이 표시된 통계 화면"></a><figcaption>Android · 통계</figcaption></figure>
-    <div><dl class="spec">
-      <dt>기준 월</dt><dd>좌우 20 dp. 이전 달·다음 달로 이동하며 선택 월의 순금액과 수입·지출을 확인해요.</dd>
-      <dt>지출 추이</dt><dd>선택 월을 포함한 여섯 달을 표시. 최대 월 지출을 기준으로 4 dp 막대에 상대 금액을 표시하고 각 월의 실제 금액을 함께 읽을 수 있어요.</dd>
-      <dt>분류별 지출</dt><dd>선택 월의 지출을 많은 순서로 표시하고 금액과 비중을 함께 제공해요.</dd>
-    </dl></div>
+  <div class="gallery">
+    <figure><a class="shot" href="assets/statistics.webp"><img loading="lazy" src="assets/statistics.webp" width="648" height="1440" alt="선택 월 순금액과 수입·지출을 보여 주는 월간 요약"></a><figcaption>월간 요약</figcaption></figure>
+    <figure><a class="shot" href="assets/statistics-categories.webp"><img loading="lazy" src="assets/statistics-categories.webp" width="648" height="1440" alt="원형 차트와 분류별 지출 금액 및 비중"></a><figcaption>분류별 지출</figcaption></figure>
+    <figure><a class="shot" href="assets/statistics-trend.webp"><img loading="lazy" src="assets/statistics-trend.webp" width="648" height="1440" alt="최근 여섯 달의 월간 지출과 3·6·12개월 선택"></a><figcaption>지출 추이</figcaption></figure>
   </div>
+  <dl class="spec">
+    <dt>기준 월</dt><dd>좌우 20 dp. 이전 달·다음 달로 이동하면 세 탭 모두 같은 기준 월을 사용해요.</dd>
+    <dt>월간 요약</dt><dd>순금액과 수입·지출 합계를 표시해요. 거래가 없는 달에는 빈 상태를 표시해요.</dd>
+    <dt>분류별 지출</dt><dd>208 dp 원형 차트에 24 dp 두께로 지출 비중을 표시하고 가운데에 합계를 둬요. 아래에 분류명, 비중, 금액을 많은 순서로 표시해요. 여섯 번째 이후 분류는 차트에서 한 조각으로 묶어요.</dd>
+    <dt>지출 추이</dt><dd>기준 월을 포함한 3·6·12개월을 고를 수 있어요. 기본 여섯 달. 최대 월 지출을 기준으로 4 dp 막대에 상대 금액을 표시하고 실제 금액도 제공해요.</dd>
+  </dl>
 </section>
 
 <section id="ios" aria-labelledby="ios-title">

@@ -246,12 +246,12 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
                     listOf(
-                        "통계" to R.drawable.ic_tab_statistics,
-                        "내역" to R.drawable.ic_tab_history,
-                        "홈" to R.drawable.ic_tab_home,
-                        "확인함" to R.drawable.ic_tab_inbox,
-                        "설정" to R.drawable.ic_tab_settings,
-                    ).forEach { (name, icon) ->
+                        Triple("통계", R.drawable.ic_tab_statistics, R.drawable.ic_tab_statistics_filled),
+                        Triple("내역", R.drawable.ic_tab_history, R.drawable.ic_tab_history_filled),
+                        Triple("홈", R.drawable.ic_tab_home, R.drawable.ic_tab_home_filled),
+                        Triple("확인함", R.drawable.ic_tab_inbox, R.drawable.ic_tab_inbox_filled),
+                        Triple("설정", R.drawable.ic_tab_settings, R.drawable.ic_tab_settings_filled),
+                    ).forEach { (name, outline, filled) ->
                         val selected = tab == name
                         val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         Column(
@@ -263,15 +263,8 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight, Alignment.CenterVertically),
                         ) {
-                            val isHome = name == "홈"
-                            val iconBackground = when {
-                                isHome && selected -> MaterialTheme.colorScheme.primary
-                                isHome -> MaterialTheme.colorScheme.surfaceVariant
-                                else -> Color.Transparent
-                            }
                             Box(
-                                Modifier.size(width = 44.dp, height = 28.dp)
-                                    .background(iconBackground, RoundedCornerShape(10.dp)),
+                                Modifier.size(width = 44.dp, height = 28.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 BadgedBox(
@@ -282,14 +275,14 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                                     },
                                 ) {
                                     Icon(
-                                        painter = painterResource(icon),
+                                        painter = painterResource(if (selected) filled else outline),
                                         contentDescription = null,
-                                        tint = if (isHome && selected) MaterialTheme.colorScheme.onPrimary else tint,
+                                        tint = tint,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
-                            Text(name, color = tint, style = LedgerType.caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(name, color = tint, style = LedgerType.caption, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
