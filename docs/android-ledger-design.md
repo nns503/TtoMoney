@@ -2,6 +2,8 @@
 
 관련 요구는 [기획 기록](changes/android-ledger-kickoff.md)의 R1–R7을 참조한다.
 
+최신 Android 구현의 화면 캡처·치수·상태는 [또머니 디자인 시스템](design/index.html)에서 확인할 수 있다.
+
 <a id="local-first"></a>
 
 ## 첫 버전 · iOS와 Android에서 기기 저장

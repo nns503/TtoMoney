@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>또머니 화면 명세와 디자인 시스템</title>
+<style>
+:root{color-scheme:light;--paper:#fff;--ink:#171b18;--muted:#58665c;--line:#dce6de;--panel:#f6f8f6;--soft:#e5ede4;--accent:#47634a;--link:#36553a}
+:root[data-theme=dark]{color-scheme:dark;--paper:#191c1a;--ink:#e4eae4;--muted:#adb8b0;--line:#3c483f;--panel:#252c27;--soft:#334b38;--accent:#bad1bc;--link:#bad1bc}
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,-apple-system,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+a{color:var(--link);text-underline-offset:.18em}a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{width:min(100% - 40px,1160px);margin:auto}.top{background:var(--panel);border-bottom:1px solid var(--line)}.top .wrap{padding:42px 0 28px}.meta{color:var(--muted);font-size:13px}.title-row{display:flex;gap:16px;justify-content:space-between;align-items:flex-start}
+h1{margin:4px 0 8px;font-size:clamp(28px,5vw,44px);line-height:1.16;letter-spacing:-.045em}h2{margin:0 0 8px;font-size:28px;line-height:1.25;letter-spacing:-.03em}h3{font-size:19px;line-height:1.35;margin:24px 0 6px}p{margin:0 0 12px}
+button{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 13px;min-height:44px;font:inherit;white-space:nowrap;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:20px}nav a{display:inline-flex;min-height:36px;align-items:center;font-size:14px}.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+section{padding:36px 0;border-bottom:1px solid var(--line)}.intro{color:var(--muted);max-width:72ch}.source{font-size:13px;color:var(--muted);margin-top:12px}.range{margin-top:15px;padding:12px 16px;border-radius:10px;background:var(--panel);color:var(--muted)}
+.table{margin:12px 0 0;overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 12px;vertical-align:top;text-align:left;border-bottom:1px solid var(--line)}th{background:var(--panel)}tbody tr:last-child td{border-bottom:0}td:first-child{font-weight:600}code{font-size:.91em;background:var(--panel);border-radius:4px;padding:1px 4px}table code{white-space:nowrap}
+.swatch{display:inline-block;width:16px;height:16px;border:1px solid var(--line);border-radius:4px;vertical-align:-3px;margin-right:4px;background:var(--sample)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:22px;margin-top:16px;max-width:860px}
+figure{margin:0;min-width:0}.shot{display:block;width:min(100%,228px);margin:auto;border:1px solid var(--line);border-radius:17px;overflow:hidden;background:var(--panel)}.shot img{display:block;width:100%;height:auto;aspect-ratio:9/20}
+figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
+.screen{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);align-items:start;gap:26px;margin-top:18px}.screen h3:first-child{margin-top:0}
+.spec{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);font-size:14px;margin:0}.spec dt,.spec dd{padding:8px 0;border-bottom:1px solid var(--line);margin:0}.spec dt{font-weight:650;padding-right:14px}
+.list{margin:8px 0 0;padding-left:1.1rem}.list li+li{margin-top:5px}footer{padding:22px 0 38px;color:var(--muted);font-size:13px}
+@media(max-width:650px){.wrap{width:calc(100% - 28px)}.top .wrap{padding-top:26px}.title-row{gap:8px}.title-row button{font-size:13px;padding:7px 9px}.screen{grid-template-columns:minmax(0,1fr);gap:19px}.spec{grid-template-columns:minmax(0,95px) minmax(0,1fr)}th,td{padding:7px 6px}section{padding:28px 0}}
+@media print{body{font-size:12px}.top .wrap{padding-top:0}.wrap{width:100%}nav,button{display:none}.screen{grid-template-columns:160px 1fr}.shot{max-width:140px}figure,.spec>dt,.spec>dd,tr{break-inside:avoid}a{color:inherit}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <p class="meta">2026-12-06 · Android 구현 <code>787ff0f</code> · 샘플 거래</p>
+  <div class="title-row"><h1>또머니 디자인 시스템</h1><button id="theme" type="button" aria-pressed="false" hidden>문서 다크</button></div>
+  <p class="intro">화면별 배치, 컴포넌트 치수와 상태를 앱 코드와 함께 관리하는 디자인 명세. 캡처로 전체 모습을 보고 수치로 상세 배치를 확인할 수 있어요.</p>
+  <nav aria-label="디자인 목차">
+    <a href="#tokens">공통 규격</a><a href="#home">홈</a><a href="#history">내역·달력</a><a href="#record">기록·상세</a><a href="#inbox">확인함</a><a href="#settings">설정</a><a href="#share">기간 공유</a><a href="#backup">백업</a><a href="#ios">iOS 현황</a><a href="#review">확인 기준</a>
+  </nav>
+</div></header>
+<main class="wrap">
+<section id="tokens" aria-labelledby="tokens-title">
+  <h2 id="tokens-title">공통 규격</h2>
+  <p class="intro">라이트는 흰 배경과 거의 검은 본문을 기본으로 하고, 녹색은 선택·주요 동작·분류에 사용해요. 다크도 같은 역할을 유지해요. 화면에서 가장 중요한 거래 금액은 제목보다 크게, 자동·수동·메모·사진 정보는 작게 표시해요.</p>
+  <p class="range">레이아웃은 Android <strong>dp</strong>, 글자는 <strong>sp</strong>, iOS는 <strong>pt</strong>와 시스템 글자 스타일을 사용해요. Android에서 160 dpi면 1 dp가 약 1 px이에요. 아래 캡처 원본은 1080 × 2400 물리 px, 420 dpi로 논리 영역 약 411 × 914 dp이며 시스템 바가 포함돼요. 문서에는 가로 648 px로 줄여 넣었어요. <a href="https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units">Android 화면 단위</a></p>
+
+  <h3>색상</h3>
+  <div class="table"><table>
+    <thead><tr><th scope="col">역할</th><th scope="col">라이트</th><th scope="col">다크</th><th scope="col">사용처</th></tr></thead>
+    <tbody>
+      <tr><td>배경 · 표면</td><td><span class="swatch" style="--sample:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="swatch" style="--sample:#191C1A"></span><code>#191C1A</code></td><td>기본 화면과 하단바</td></tr>
+      <tr><td>기본 글자</td><td><span class="swatch" style="--sample:#171B18"></span><code>#171B18</code></td><td><span class="swatch" style="--sample:#E4EAE4"></span><code>#E4EAE4</code></td><td>제목, 금액, 본문</td></tr>
+      <tr><td>보조 글자</td><td><span class="swatch" style="--sample:#667169"></span><code>#667169</code></td><td><span class="swatch" style="--sample:#ADB8B0"></span><code>#ADB8B0</code></td><td>날짜, 설명, 보조 태그</td></tr>
+      <tr><td>보조 배경</td><td><span class="swatch" style="--sample:#F6F8F6"></span><code>#F6F8F6</code></td><td><span class="swatch" style="--sample:#252C27"></span><code>#252C27</code></td><td>안내, 날짜 선택 배경, 태그</td></tr>
+      <tr><td>강조</td><td><span class="swatch" style="--sample:#47634A"></span><code>#47634A</code></td><td><span class="swatch" style="--sample:#BAD1BC"></span><code>#BAD1BC</code></td><td>동작, 분류. primary와 secondary 공통</td></tr>
+      <tr><td>강조 위 글자</td><td><code>#FFFFFF</code></td><td><code>#1B2B20</code></td><td>채워진 주요 동작</td></tr>
+      <tr><td>선택 배경 / 위 글자</td><td><code>#E5EDE4</code><br><code>#2B4430</code></td><td><code>#334B38</code><br><code>#D4E8D5</code></td><td>하단 선택 표시, 톤 버튼</td></tr>
+      <tr><td>옅은 경계선</td><td><code>#E8EDE9</code></td><td><code>#3C483F</code></td><td>Material3 outlineVariant, 기본 구분선</td></tr>
+      <tr><td>오류 · 확인함 숫자</td><td colspan="2">Compose Material3 error / onError</td><td>오류, 삭제, 대기 배지. 상태 문구를 함께 표시</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>글자와 레이아웃</h3>
+  <div class="table"><table>
+    <thead><tr><th scope="col">요소</th><th scope="col">Android 구현</th><th scope="col">사용 기준</th></tr></thead>
+    <tbody>
+      <tr><td>글꼴</td><td>기기 기본 글꼴 · Compose Material3</td><td>명시된 크기와 굵기를 우선해요. 각 줄 높이는 해당 Material 글자 스타일을 상속해요.</td></tr>
+      <tr><td>큰 글자</td><td>32 sp Bold · 30 sp Medium · 24 sp Medium</td><td>설정 로고 · 거래 상세 금액 · 합계. 합계는 한 줄, 11 sp까지 축소</td></tr>
+      <tr><td>제목과 금액</td><td>22 / 20 / 18 / 17 sp</td><td>홈 제목 22 Semibold, 기간·확인함 제목과 거래 금액 20 Medium, 거래명 18 Medium, 최근 내역 17 Medium</td></tr>
+      <tr><td>보조 정보</td><td>14 / 13 / 12 / 11 / 10 sp</td><td>설정 제목·앱 이름 14, 설정 라벨 13, 설명·날짜·구분 12, 배지·하단 탭 11, 달력 보조 금액 10</td></tr>
+      <tr><td>본문 폭</td><td>화면 폭 − 32 dp</td><td>홈·내역·확인함·설정·기록 폼, 양쪽 16 dp. 시스템 인셋은 Scaffold 또는 OS가 처리</td></tr>
+      <tr><td>간격</td><td>4 / 8 / 12 / 16 / 20 / 24 dp</td><td>인접 칩 · 묶음 · 폼 요소 · 본문 여백 · 상세 패딩 · 로고 여백. 화면별 3 / 5 / 6 / 9 dp 값은 아래 명세 적용</td></tr>
+      <tr><td>모서리</td><td>3 / 6 / 8 / 16 dp · 원형</td><td>보조 태그 · 연간 칸 · 일자 칸 및 확인 배너 · 사진 확대 표면 · 추가 버튼</td></tr>
+      <tr><td>기본 컴포넌트</td><td>Compose Material3 · Android 시스템 UI</td><td>경고창, 바텀시트, 칩, 스위치, 입력란의 안쪽 치수와 상태색은 Material3 기본값을 사용해요. 날짜 선택·파일 선택·시스템 공유는 Android가 그려요.</td></tr>
+      <tr><td>하단바</td><td>네 칸 동일 너비 · 아이콘 24 dp · 라벨 11 sp</td><td>Material3 NavigationBar, 시스템 인셋 추가. 순서 홈 → 내역 → 확인함 → 설정. 대기 건수는 확인함에 표시</td></tr>
+      <tr><td>기록 추가 버튼</td><td>Material3 기본 FAB 56 dp · 원형</td><td>홈·내역 우하단. 접근성 이름 ‘기록 추가’. 내역 달력 복귀 버튼과 세로 12 dp</td></tr>
+      <tr><td>합계</td><td>두 칸 1:1 · 열 안쪽 좌우 8 dp · 전체 위아래 16 dp</td><td>왼쪽 수입, 오른쪽 지출. 0이어도 두 칸 유지. 숫자는 천 단위 콤마, 본문에 통화 단위 행 생략</td></tr>
+      <tr><td>터치 기준</td><td>Android 목표 48 × 48 dp · iOS 권장 44 × 44 pt</td><td>작은 글자와 터치 영역을 따로 잡아요. Android 날짜 셀의 구현 높이는 44 dp여서 실제 터치 영역은 별도 확인 대상이에요. <a href="https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets">Android</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple</a></td></tr>
+    </tbody>
+  </table></div>
+  <p class="source">앱의 테마 및 공통 요소. <a href="../../app/src/main/java/com/ttomoney/app/ui/LedgerApp.kt">LedgerApp.kt</a></p>
+</section>
+
+<section id="home" aria-labelledby="home-title">
+  <h2 id="home-title">홈</h2><p class="intro">앱을 열면 이번 달 수입·지출과 최근 기록을 먼저 보여줘요.</p>
+  <div class="screen">
+    <figure><a class="shot" href="assets/home.webp"><img src="assets/home.webp" width="648" height="1440" alt="이번 달 합계와 최근 내역이 표시된 Android 홈"></a><figcaption>Android · 홈 · 라이트</figcaption></figure>
+    <div>
+      <dl class="spec">
+        <dt>위쪽</dt><dd>상·좌·우 16 dp. ‘이번 달’ 22 sp Semibold, 연월 13 sp, 바로 아래 두 칸 합계</dd>
+        <dt>바로가기</dt><dd>버튼 사이 8 dp. ‘오늘 내역’은 일간 내역으로 이동. 대기가 있으면 ‘확인할 내역 N건’ 표시</dd>
+        <dt>최근 내역</dt><dd>위쪽 여백 16 dp, 제목 17 sp Medium, 날짜 11 sp. 최신 세 건의 거래 행과 ‘전체 보기’</dd>
+        <dt>스크롤</dt><dd>목록 끝 96 dp 여유. 행을 누르면 거래 상세, 우하단 +는 기록 추가</dd>
+        <dt>빈 상태</dt><dd>합계 수입 0 / 지출 0. 최근 내역 아래 ‘아직 기록이 없어요.’와 기록 추가 버튼</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="history" aria-labelledby="history-title">
+  <h2 id="history-title">내역과 달력</h2>
+  <div class="gallery">
+    <figure><a class="shot" href="assets/history.webp"><img loading="lazy" src="assets/history.webp" width="648" height="1440" alt="기간 선택, 합계, 날짜별 거래가 보이는 Android 내역 목록"></a><figcaption>월간 목록</figcaption></figure>
+    <figure><a class="shot" href="assets/calendar.webp"><img loading="lazy" src="assets/calendar.webp" width="648" height="1440" alt="월요일부터 일요일까지 정렬한 Android 월간 달력"></a><figcaption>월간 달력</figcaption></figure>
+    <figure><a class="shot" href="assets/year.webp"><img loading="lazy" src="assets/year.webp" width="648" height="1440" alt="12개월을 네 칸씩 배치한 Android 연간 달력"></a><figcaption>연간 달력</figcaption></figure>
+  </div>
+  <dl class="spec">
+    <dt>기간 헤더</dt><dd>날짜 20 sp Medium · 위아래 12 dp. 날짜 글자 탭으로 선택기, 양쪽 화살표로 이전·다음. 일·주·월·연 칩은 동일 너비, 간격 4 dp, 글자 12 sp</dd>
+    <dt>도구 행</dt><dd>합계와 ‘이 기간 공유’, 대기 배너가 있으면 확인함·닫기. 상단 8 dp를 두고 건수·오늘로·목록·달력 표시</dd>
+    <dt>날짜 그룹</dt><dd>위 18 dp, 아래 8 dp. 날짜 12 sp, 오른쪽 소계 11 sp. 구분선을 따라 여러 날짜 내역을 계속 스크롤</dd>
+    <dt>거래 행</dt><dd>위아래 8 dp. 첫 줄 왼쪽 분류 11 sp 강조색, 오른쪽 자동·수동·메모·사진 11 sp 보조 태그. 태그 간 5 dp, 좌우 3 dp, 반경 3 dp. 4 dp 아래 거래명 18 sp와 우측 금액 20 sp, 둘 사이 12 dp. 구분선 위 9 dp. 제목이 길면 줄바꿈</dd>
+    <dt>일·주·월 달력</dt><dd>월요일 시작 7열 균등. 요일 11 sp, 날짜 12 sp, 지출 10 sp. 날짜 칸 최소 44 dp, 상하 5 dp, 선택 반경 8 dp. 날짜 탭으로 아래 내역에 이동. 내역을 더 내려 본 뒤 ‘달력으로’ 복귀</dd>
+    <dt>연간 달력</dt><dd>4열 × 3행. 열 간격 5 dp, 행 간격 4 dp. 칸 최소 48 dp, 반경 6 dp, 위아래 3 dp. 월 12 sp, 지출 10 sp. 월을 누르면 월간 달력으로 이동</dd>
+    <dt>상태</dt><dd>기간을 바꿔도 목록·달력 선택 유지. 빈 기간과 거래 없는 날짜는 각각 안내. 배너를 닫으면 대기 건은 확인함에 남아요. 내역 목록 끝 여유 156 dp</dd>
+  </dl>
+</section>
+
+<section id="record" aria-labelledby="record-title">
+  <h2 id="record-title">기록 작성과 상세</h2>
+  <div class="gallery">
+    <figure><a class="shot" href="assets/editor.webp"><img loading="lazy" src="assets/editor.webp" width="648" height="1440" alt="수입·지출 선택과 금액, 날짜, 분류 폼이 있는 Android 작성 화면"></a><figcaption>기록 작성</figcaption></figure>
+    <figure><a class="shot" href="assets/detail.webp"><img loading="lazy" src="assets/detail.webp" width="648" height="1440" alt="거래명, 금액, 메모와 수정 버튼이 있는 Android 거래 상세 시트"></a><figcaption>거래 상세</figcaption></figure>
+  </div>
+  <dl class="spec">
+    <dt>작성 구조</dt><dd>전체 화면 대화상자. 헤더 좌우 8 dp, 취소 / 제목 <code>titleMedium</code> / 저장. 본문 16 dp, 필드 간 12 dp. 수입·지출 칩 간격 8 dp. 금액·날짜·분류·내용 뒤 구분선과 ‘메모 · 나만 보기’, 사진</dd>
+    <dt>입력과 오류</dt><dd>금액은 1~999,999,999,999원의 정수, 날짜는 시스템 선택기. 분류 기본 미분류. 내용과 메모는 선택. 오류는 해당 금액·날짜 아래에 표시하고 입력 보존. 저장 중 20 dp 진행 원, 2 dp 선</dd>
+    <dt>결제 문구</dt><dd>신규 작성에서 붙여넣기 → 추출한 값 확인·수정 → 저장. 중복 후보가 있으면 ‘같은 결제인가요?’에서 기존에 연결하거나 별도 저장. 비교 영역 최대 높이 260 dp, 내부 스크롤</dd>
+    <dt>사진</dt><dd>시스템 사진 선택, 최대 5장·장당 10 MB. 썸네일 88 × 88 dp, 간격 8 dp. 확대 화면은 반경 16 dp, 내부 12 dp, 이미지 높이 420 dp 및 비율 유지</dd>
+    <dt>상세 시트</dt><dd>패딩 20 dp, 요소 간 12 dp, 끝 24 dp. 거래명 23 sp, 금액 30 sp. 날짜·분류와 입력 출처 다음에 구분선과 메모. 삭제 후 스낵바의 ‘실행 취소’로 복구. 자동 내역에서 가맹점 제외 가능</dd>
+  </dl>
+  <p class="source"><a href="../../app/src/main/java/com/ttomoney/app/ui/EntryEditor.kt">EntryEditor.kt</a> · <a href="../../app/src/main/java/com/ttomoney/app/ui/PhotoThumbnail.kt">PhotoThumbnail.kt</a></p>
+</section>
+
+<section id="inbox" aria-labelledby="inbox-title">
+  <h2 id="inbox-title">확인함</h2>
+  <div class="gallery">
+    <figure><a class="shot" href="assets/inbox.webp"><img loading="lazy" src="assets/inbox.webp" width="648" height="1440" alt="대기와 제외 필터가 있는 Android 확인함 빈 상태"></a><figcaption>빈 확인함</figcaption></figure>
+    <figure><a class="shot" href="assets/inbox-review.webp"><img loading="lazy" src="assets/inbox-review.webp" width="648" height="1440" alt="동네마트의 가상 결제와 확인 사유가 표시된 확인함 목록"></a><figcaption>확인 대기</figcaption></figure>
+    <figure><a class="shot" href="assets/inbox-decision.webp"><img loading="lazy" src="assets/inbox-decision.webp" width="648" height="1440" alt="이번만 제외, 이 가맹점 제외, 내역 확인 동작을 보여주는 결제 확인 대화상자"></a><figcaption>확인·제외 선택</figcaption></figure>
+  </div>
+    <dl class="spec">
+      <dt>목록</dt><dd>패딩 16 dp. 제목 20 sp Medium. 대기 N / 제외 N 칩 간격 8 dp. 행 위아래 9 dp, 정보와 금액 사이 12 dp. 가맹점 15 sp Medium, 사유 11 sp, 금액 16 sp</dd>
+      <dt>대기 상세</dt><dd>가맹점 또는 ‘결제 알림’을 제목으로, 출처·날짜·금액과 사유를 6 dp 간격으로 표시. ‘내역 확인’, ‘이번만 제외’, 가맹점을 추출했으면 ‘이 가맹점 제외’</dd>
+      <dt>제외와 복원</dt><dd>가맹점 제외를 확인하면 이후 같은 가맹점 결제에도 적용. 제외 상세에서 ‘확인함으로 복원’으로 해당 후보를 다시 검토</dd>
+      <dt>빈 상태</dt><dd>칩 아래 12 dp. ‘확인할 내역이 없어요.’ 또는 ‘제외한 내역이 없어요.’</dd>
+    </dl><p class="source"><a href="../../app/src/main/java/com/ttomoney/app/ui/ImportInbox.kt">ImportInbox.kt</a></p>
+</section>
+
+<section id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">설정과 자동 입력</h2>
+  <div class="gallery">
+    <figure><a class="shot" href="assets/settings.webp"><img loading="lazy" src="assets/settings.webp" width="648" height="1440" alt="또머니 로고와 화면 모드, 분류, 자동 입력, 백업 메뉴가 있는 Android 설정"></a><figcaption>설정</figcaption></figure>
+    <figure><a class="shot" href="assets/import-settings.webp"><img loading="lazy" src="assets/import-settings.webp" width="648" height="1440" alt="결제 알림 설정과 설치된 지원 앱 상태가 표시된 Android 자동 입력 설정"></a><figcaption>자동 입력 설정</figcaption></figure>
+    <figure><a class="shot" href="assets/consent.webp"><img loading="lazy" src="assets/consent.webp" width="648" height="1440" alt="결제 알림의 처리 내용과 동의 여부를 묻는 Android 대화상자"></a><figcaption>첫 알림 접근 동의</figcaption></figure>
+    <figure><a class="shot" href="assets/dark.webp"><img loading="lazy" src="assets/dark.webp" width="648" height="1440" alt="다크 모드가 적용된 Android 홈"></a><figcaption>다크 모드</figcaption></figure>
+  </div>
+  <dl class="spec">
+    <dt>설정 첫 화면</dt><dd>좌우 16 dp. ‘또머니’ 중앙 32 sp Bold, 위아래 24 dp. 설정 제목 14 sp. 화면 모드 13 sp, 라이트·다크 11 sp 칩 간격 4 dp. 분류 관리, 자동 입력 설정, 백업 가져오기, 개인정보 처리 안내를 구분선으로 나눠요</dd>
+    <dt>분류 관리</dt><dd>분류 이름 14 sp. 이름 변경·숨기기. 이름 입력과 추가 버튼 간 8 dp. 내역에 쓰인 분류를 숨겨도 해당 거래의 분류는 유지</dd>
+    <dt>자동 등록</dt><dd>스위치 행 최소 높이 48 dp. 권한 안내 12 sp. 최초 활성화 또는 권한 접근 전 동의 대화상자. Android 알림 접근을 설정하고 돌아오면 권한 상태 갱신</dd>
+    <dt>결제 알림 앱</dt><dd>설치되고 활성화된 지원 앱만 체크박스로 선택. 행 최소 48 dp, 체크박스와 이름 간격 12 dp, 앱 이름 14 sp. 들어오거나 앱이 다시 활성화될 때 설치 상태를 조회. 카카오톡 지정 결제 채널은 확인함으로 이동</dd>
+    <dt>제외 규칙</dt><dd>가맹점과 알림 문구 키워드를 별도로 표시. 키워드 목록은 기본 접힘, 추가·삭제 가능. 등록된 제외 규칙과 저장된 가맹점 분류는 여기서 관리</dd>
+    <dt>알림 미리보기</dt><dd>‘알림 처리 미리보기’를 누르면 입력 영역 표시. 추출한 가맹점·금액·날짜를 보여주며 거래는 생성하지 않아요</dd>
+  </dl>
+  <p class="source"><a href="../../app/src/main/java/com/ttomoney/app/ui/LedgerSettings.kt">LedgerSettings.kt</a></p>
+</section>
+
+<section id="share" aria-labelledby="share-title">
+  <h2 id="share-title">선택 기간 파일 공유</h2>
+  <div class="screen">
+    <figure><a class="shot" href="assets/share.webp"><img loading="lazy" src="assets/share.webp" width="648" height="1440" alt="공유할 기간과 건수, 포함되는 필드를 알려주는 Android 공유 확인 대화상자"></a><figcaption>내역 → 이 기간 공유</figcaption></figure>
+    <div><dl class="spec">
+      <dt>진입</dt><dd>내역에서 선택한 일·주·월·연 기간 공유. 거래가 0건이면 버튼 비활성</dd>
+      <dt>확인</dt><dd>Material3 기본 대화상자. ‘내역 파일 공유’ 아래 기간과 건수, 포함 항목을 8 dp 간격으로 안내. 취소 / 공유하기</dd>
+      <dt>파일</dt><dd>고정된 HTML 사본. 날짜·수입/지출·분류·내용·금액과 합계가 들어가고, 메모·사진은 빠져요. 공유하기를 누르면 Android의 공유 화면에서 대상 선택</dd>
+      <dt>진행·실패</dt><dd>‘파일 만드는 중’에 중복 동작 방지. 실패하면 대화상자에 재시도 문구</dd>
+    </dl><p class="source"><a href="../../app/src/main/java/com/ttomoney/app/data/LedgerShare.kt">LedgerShare.kt</a></p></div>
+  </div>
+</section>
+
+<section id="backup" aria-labelledby="backup-title">
+  <h2 id="backup-title">편한가계부 백업 가져오기</h2>
+  <div class="screen">
+    <figure><a class="shot" href="assets/backup.webp"><img loading="lazy" src="assets/backup.webp" width="648" height="1440" alt="가상의 백업에서 새 내역, 수입, 지출, 중복 건수를 보여주는 가져오기 미리보기"></a><figcaption>설정 → 편한가계부 백업 가져오기</figcaption></figure>
+    <div><dl class="spec">
+      <dt>진입</dt><dd>공통 설정 행. 설명 12 sp, 아래 여백 8 dp. Android 파일 선택기에서 SQLite 백업 선택</dd>
+      <dt>미리보기</dt><dd>Material3 기본 대화상자. 내용 간격 8 dp. 새 내역·수입·지출 건수, 포함 기간, 중복과 지원하지 않는 거래 건수, 취소 / 가져오기</dd>
+      <dt>결과</dt><dd>가져오기를 확인하면 원화 내역을 기존 기록에 추가. 새 건이 없으면 ‘닫기’. 이체·외화·사진 제외. 저장된 건수는 완료 대화상자에서 확인</dd>
+      <dt>진행·오류</dt><dd>백업 확인 중 및 저장 중에는 전체 폭 진행 막대. 열기·저장 실패에는 닫고 다시 선택할 수 있는 오류 안내</dd>
+    </dl></div>
+  </div>
+</section>
+
+<section id="ios" aria-labelledby="ios-title">
+  <h2 id="ios-title">iOS 현황</h2>
+  <p class="intro">위 캡처는 Android 구현이에요. iOS는 SwiftUI 기본 컴포넌트와 시스템 글자 크기를 사용하며 현재 내역으로 시작해요.</p>
+  <div class="table"><table>
+    <thead><tr><th scope="col">영역</th><th scope="col">iOS 구현</th></tr></thead>
+    <tbody>
+      <tr><td>내비게이션</td><td>내역·확인함·설정 3칸. 탭 높이 최소 51 pt, 가로 인셋 16 pt, 아이콘과 라벨 사이 4 pt. 내역에 원형 54 pt 추가 버튼, 인셋 16 pt</td></tr>
+      <tr><td>내역</td><td>좌우 16 pt, 스크롤 하단 여유 110 pt. 기간 제목 <code>.title3</code>, 합계 <code>.title2</code>, 거래명 <code>.headline</code>, 거래 금액 <code>.title3</code>, 보조 태그 <code>.caption2</code>. 연간 보기의 월 칸 최소 40 pt, 날짜 칸 최소 38 pt</td></tr>
+      <tr><td>상세·사진</td><td>시트 내부 20 pt. 거래명 <code>.title2</code>, 금액 <code>.largeTitle</code>. 사진 작성 68 pt, 상세 92 pt</td></tr>
+      <tr><td>설정·색상</td><td>로고 중앙 <code>.largeTitle.bold</code>. 화면 테마는 기기 시스템 표면색과 또머니 녹색 <code>#597A5E</code>를 사용. 결제 알림은 단축어·붙여넣기 기반</td></tr>
+      <tr><td>Android에서 추가된 기능</td><td>홈 탭, 가맹점 제외 바로가기, 수집 앱 설정, 기간 파일 공유, 편한가계부 백업 가져오기는 Android 기준으로 위에 명세했어요.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="source"><a href="../../ios/TtoMoney/TtoMoneyApp.swift">TtoMoneyApp.swift</a> · <a href="../../ios/TtoMoney/EntryEditor.swift">EntryEditor.swift</a> · <a href="../../ios/TtoMoney/LedgerSettings.swift">LedgerSettings.swift</a></p>
+</section>
+
+<section id="review" aria-labelledby="review-title">
+  <h2 id="review-title">화면 변경 시 확인할 항목</h2>
+  <ul class="list">
+    <li>수입이 0일 때와 폭이 좁을 때도 합계 둘의 폭이 같은지, 제목이 길어도 금액을 읽을 수 있는지 확인해요.</li>
+    <li>월간 달력에서 주간으로 바꿔도 달력이 유지되고, 날짜를 눌러 이동한 뒤 다시 달력으로 돌아올 수 있는지 확인해요.</li>
+    <li>라이트·다크와 글자 확대에서 제목, 오늘 내역 버튼, 공유·백업 확인 문구, 오류를 읽을 수 있는지 점검해요. 선택 상태는 색상만으로 전달하지 않도록 접근성 라벨과 선택 속성도 확인해요.</li>
+    <li>짧고 긴 거래명, 빈 내역과 거래가 있는 내역에서 날짜·분류·금액과 보조 태그 순서를 확인해요.</li>
+    <li>앱 화면을 바꾸면 이 문서의 대응하는 치수와 상태를 함께 갱신해요. 캡처에는 샘플 거래만 사용해요.</li>
+  </ul>
+  <p class="source"><a href="../changes/android-ledger-kickoff.md#android-실기기-피드백-반영--2026-12-06">구현 및 검증 기록</a> · <a href="../android-ledger-design.md#local-first">기능·기술 설계</a></p>
+</section>
+</main>
+<footer class="wrap">또머니 · 화면 명세와 디자인 시스템</footer>
+<script>
+const themeButton = document.getElementById('theme');
+themeButton.hidden = false;
+themeButton.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeButton.setAttribute('aria-pressed', String(dark));
+  themeButton.textContent = dark ? '문서 라이트' : '문서 다크';
+});
+</script>
+</body>
+</html>
