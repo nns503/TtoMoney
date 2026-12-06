@@ -28,7 +28,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <p class="meta">2026-12-06 · Android 기록 화면 개편 반영 · 샘플 거래</p>
+  <p class="meta">2026-12-06 · Android 화면 리뉴얼 · 샘플 거래</p>
   <div class="title-row"><h1>또머니 디자인 시스템</h1><button id="theme" type="button" aria-pressed="false" hidden>문서 다크</button></div>
   <p class="intro">화면별 배치, 컴포넌트 치수와 상태를 앱 코드와 함께 관리하는 디자인 명세. 캡처로 전체 모습을 보고 수치로 상세 배치를 확인할 수 있어요.</p>
   <nav aria-label="디자인 목차">
@@ -38,21 +38,25 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 <main class="wrap">
 <section id="tokens" aria-labelledby="tokens-title">
   <h2 id="tokens-title">공통 규격</h2>
-  <p class="intro">라이트는 흰 배경과 거의 검은 본문을 기본으로 하고, 녹색은 선택·주요 동작·분류에 사용해요. 다크도 같은 역할을 유지해요. 화면에서 가장 중요한 거래 금액은 제목보다 크게, 자동·수동·메모·사진 정보는 작게 표시해요.</p>
+  <p class="intro">라이트는 흰 배경과 거의 검은 본문을 기본으로 하고, 녹색은 선택·주요 동작·분류에 사용해요. 다크도 같은 역할을 유지해요. 홈은 월 지출을 먼저 보여줘요. 거래명과 금액은 같은 줄, 날짜와 보조 정보는 위쪽에 놓아요.</p>
   <p class="range">레이아웃은 Android <strong>dp</strong>, 글자는 <strong>sp</strong>, iOS는 <strong>pt</strong>와 시스템 글자 스타일을 사용해요. Android에서 160 dpi면 1 dp가 약 1 px이에요. 아래 캡처 원본은 1080 × 2400 물리 px, 420 dpi로 논리 영역 약 411 × 914 dp이며 시스템 바가 포함돼요. 문서에는 가로 648 px로 줄여 넣었어요. <a href="https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units">Android 화면 단위</a></p>
 
   <h3>색상</h3>
   <div class="table"><table>
     <thead><tr><th scope="col">역할</th><th scope="col">라이트</th><th scope="col">다크</th><th scope="col">사용처</th></tr></thead>
     <tbody>
-      <tr><td>배경 · 표면</td><td><span class="swatch" style="--sample:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="swatch" style="--sample:#191C1A"></span><code>#191C1A</code></td><td>기본 화면과 하단바</td></tr>
-      <tr><td>기본 글자</td><td><span class="swatch" style="--sample:#171B18"></span><code>#171B18</code></td><td><span class="swatch" style="--sample:#E4EAE4"></span><code>#E4EAE4</code></td><td>제목, 금액, 본문</td></tr>
-      <tr><td>보조 글자</td><td><span class="swatch" style="--sample:#667169"></span><code>#667169</code></td><td><span class="swatch" style="--sample:#ADB8B0"></span><code>#ADB8B0</code></td><td>날짜, 설명, 보조 태그</td></tr>
-      <tr><td>보조 배경</td><td><span class="swatch" style="--sample:#F6F8F6"></span><code>#F6F8F6</code></td><td><span class="swatch" style="--sample:#252C27"></span><code>#252C27</code></td><td>안내, 날짜 선택 배경, 태그</td></tr>
-      <tr><td>강조</td><td><span class="swatch" style="--sample:#47634A"></span><code>#47634A</code></td><td><span class="swatch" style="--sample:#BAD1BC"></span><code>#BAD1BC</code></td><td>동작, 분류. primary와 secondary 공통</td></tr>
-      <tr><td>강조 위 글자</td><td><code>#FFFFFF</code></td><td><code>#1B2B20</code></td><td>채워진 주요 동작</td></tr>
-      <tr><td>선택 배경 / 위 글자</td><td><code>#E5EDE4</code><br><code>#2B4430</code></td><td><code>#334B38</code><br><code>#D4E8D5</code></td><td>하단 선택 표시, 톤 버튼</td></tr>
-      <tr><td>옅은 경계선</td><td><code>#E8EDE9</code></td><td><code>#3C483F</code></td><td>Material3 outlineVariant, 기본 구분선</td></tr>
+      <tr><td>배경 · 표면</td><td><span class="swatch" style="--sample:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="swatch" style="--sample:#161A17"></span><code>#161A17</code></td><td>기본 화면과 하단바</td></tr>
+      <tr><td>기본 글자</td><td><span class="swatch" style="--sample:#171D18"></span><code>#171D18</code></td><td><span class="swatch" style="--sample:#E7EDE7"></span><code>#E7EDE7</code></td><td>제목, 금액, 본문</td></tr>
+      <tr><td>보조 글자</td><td><span class="swatch" style="--sample:#5C675F"></span><code>#5C675F</code></td><td><span class="swatch" style="--sample:#ABB8AE"></span><code>#ABB8AE</code></td><td>날짜, 설명, 보조 태그</td></tr>
+      <tr><td>보조 배경</td><td><span class="swatch" style="--sample:#F4F6F3"></span><code>#F4F6F3</code></td><td><span class="swatch" style="--sample:#212822"></span><code>#212822</code></td><td>안내, 날짜 선택 배경, 태그</td></tr>
+      <tr><td>강조</td><td><span class="swatch" style="--sample:#315441"></span><code>#315441</code></td><td><span class="swatch" style="--sample:#B5D0BA"></span><code>#B5D0BA</code></td><td>저장·기록하기, 선택 표시</td></tr>
+      <tr><td>강조 위 글자</td><td><code>#FFFFFF</code></td><td><code>#182D20</code></td><td>채워진 주요 동작</td></tr>
+      <tr><td>주요 안내 배경 / 위 글자</td><td><code>#E8F0E9</code><br><code>#233D2D</code></td><td><code>#263B2D</code><br><code>#D4E6D6</code></td><td>확인 메시지와 주요 안내</td></tr>
+      <tr><td>보조 강조 / 위 글자</td><td><code>#56665A</code><br><code>#FFFFFF</code></td><td><code>#C2CCC4</code><br><code>#202A23</code></td><td>보조 동작</td></tr>
+      <tr><td>보조 동작 배경 / 위 글자</td><td><code>#EDF1ED</code><br><code>#263B2D</code></td><td><code>#313B33</code><br><code>#E1E9E1</code></td><td>톤 버튼</td></tr>
+      <tr><td>중립 표면</td><td><code>#F8FAF7</code><br><code>#F4F6F3</code><br><code>#EDF1ED</code><br><code>#E8EDE7</code></td><td><code>#1B211C</code><br><code>#212822</code><br><code>#2A322B</code><br><code>#313B33</code></td><td>Material3 저·기본·고·최고 컨테이너</td></tr>
+      <tr><td>윤곽</td><td><code>#78847A</code></td><td><code>#879589</code></td><td>강한 필드 경계</td></tr>
+      <tr><td>옅은 경계선</td><td><code>#E1E7E1</code></td><td><code>#384239</code></td><td>Material3 outlineVariant, 기본 구분선</td></tr>
       <tr><td>오류 · 확인함 숫자</td><td colspan="2">Compose Material3 error / onError</td><td>오류, 삭제, 대기 배지. 상태 문구를 함께 표시</td></tr>
     </tbody>
   </table></div>
@@ -62,20 +66,20 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <thead><tr><th scope="col">요소</th><th scope="col">Android 구현</th><th scope="col">사용 기준</th></tr></thead>
     <tbody>
       <tr><td>글꼴</td><td>기기 기본 글꼴 · Compose Material3</td><td>명시된 크기와 굵기를 우선해요. 각 줄 높이는 해당 Material 글자 스타일을 상속해요.</td></tr>
-      <tr><td>큰 글자</td><td>32 sp Bold · 30 sp Medium · 24 sp Medium</td><td>설정 로고 · 거래 상세 금액 · 합계. 합계는 한 줄, 11 sp까지 축소</td></tr>
-      <tr><td>제목과 금액</td><td>22 / 20 / 18 / 17 sp</td><td>홈 제목 22 Semibold, 기간·확인함 제목과 거래 금액 20 Medium, 거래명 18 Medium, 최근 내역 17 Medium</td></tr>
-      <tr><td>보조 정보</td><td>14 / 13 / 12 / 11 / 10 sp</td><td>설정 제목·앱 이름 14, 설정 라벨 13, 설명·날짜·구분 12, 배지·하단 탭 11, 달력 보조 금액 10</td></tr>
-      <tr><td>본문 폭</td><td>화면 폭 − 32 dp</td><td>홈·내역·확인함·설정·기록 폼, 양쪽 16 dp. 시스템 인셋은 Scaffold 또는 OS가 처리</td></tr>
+      <tr><td>큰 글자</td><td>42 sp Semibold · 32 sp Semibold · 24 sp Semibold</td><td>월 지출 · 금액 입력 · 내역 합계. 숫자는 고정 폭 숫자 글리프를 우선 사용하고 합계는 한 줄에 맞춰 축소</td></tr>
+      <tr><td>제목과 금액</td><td>20 / 18 / 16 sp</td><td>섹션 제목 20 Semibold, 거래 금액 18 Semibold, 거래명 16 Semibold. 설정 로고는 32 sp</td></tr>
+      <tr><td>보조 정보</td><td>14 / 13 / 12 / 11 / 10 sp</td><td>앱 이름 14, 설정 보조 라벨 13, 설명·날짜·하단 탭 12, 거래 보조 태그 11, 달력 보조 금액 10</td></tr>
+      <tr><td>본문 폭</td><td>화면 폭 − 40 dp</td><td>홈·내역·확인함·설정·기록 폼, 양쪽 20 dp. 시스템 인셋은 Scaffold 또는 OS가 처리</td></tr>
       <tr><td>간격</td><td>4 / 8 / 12 / 16 / 20 / 24 dp</td><td>인접 칩 · 묶음 · 폼 요소 · 본문 여백 · 상세 패딩 · 로고 여백. 화면별 3 / 5 / 6 / 9 dp 값은 아래 명세 적용</td></tr>
       <tr><td>모서리</td><td>3 / 6 / 8 / 12 / 16 dp</td><td>보조 태그 · 연간 칸 · 일자 칸 및 안내 배너 · 입력란 · 금액과 사진 확대 표면</td></tr>
       <tr><td>기본 컴포넌트</td><td>Compose Material3 · Android 시스템 UI</td><td>경고창, 바텀시트, 칩, 스위치, 입력란의 안쪽 치수와 상태색은 Material3 기본값을 사용해요. 날짜 선택·파일 선택·시스템 공유는 Android가 그려요.</td></tr>
-      <tr><td>하단바</td><td>네 칸 동일 너비 · 아이콘 24 dp · 라벨 11 sp</td><td>Material3 NavigationBar, 시스템 인셋 추가. 순서 홈 → 내역 → 확인함 → 설정. 대기 건수는 확인함에 표시</td></tr>
-      <tr><td>기록 추가 버튼</td><td>최소 48 dp · 아이콘 20 dp · 글자와 6 dp 간격</td><td>홈·내역 하단바 바로 위에 ‘+ 기록하기’ 고정. 동작 줄 좌우 16 dp, 상하 4 dp. 달력 복귀 버튼은 필요할 때 같은 줄 왼쪽에 표시</td></tr>
-      <tr><td>합계</td><td>두 칸 1:1 · 열 안쪽 좌우 8 dp · 전체 위아래 16 dp</td><td>왼쪽 수입, 오른쪽 지출. 0이어도 두 칸 유지. 숫자는 천 단위 콤마, 본문에 통화 단위 행 생략</td></tr>
+      <tr><td>하단바</td><td>네 칸 동일 너비 · 최소 56 dp · 아이콘 21 dp · 라벨 12 sp</td><td>구분선과 시스템 인셋을 둔 텍스트·아이콘 탭. 순서 홈 → 내역 → 확인함 → 설정. 대기 건수는 확인함에 표시</td></tr>
+      <tr><td>기록 추가 버튼</td><td>최소 48 dp · 아이콘 20 dp · 글자와 6 dp 간격</td><td>홈·내역 하단바 바로 위에 ‘+ 기록하기’ 고정. 동작 줄 좌우 20 dp, 상하 8 dp. 달력 복귀 버튼은 필요할 때 같은 줄 왼쪽에 표시</td></tr>
+      <tr><td>합계</td><td>내역 두 칸 1:1 · 열 간 20 dp · 위 20 dp, 아래 12 dp</td><td>왼쪽 수입, 오른쪽 지출. 0이어도 두 칸 유지. 숫자는 천 단위 콤마, 본문에 통화 단위 행 생략</td></tr>
       <tr><td>터치 기준</td><td>Android 목표 48 × 48 dp · iOS 권장 44 × 44 pt</td><td>작은 글자와 터치 영역을 따로 잡아요. Android 날짜 셀의 구현 높이는 44 dp여서 실제 터치 영역은 별도 확인 대상이에요. <a href="https://developer.android.com/guide/topics/ui/accessibility/apps#touch-targets">Android</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/accessibility">Apple</a></td></tr>
     </tbody>
   </table></div>
-  <p class="source">앱의 테마 및 공통 요소. <a href="../../app/src/main/java/com/ttomoney/app/ui/LedgerApp.kt">LedgerApp.kt</a></p>
+  <p class="source">앱의 테마 및 공통 요소. <a href="../../app/src/main/java/com/ttomoney/app/ui/LedgerApp.kt">LedgerApp.kt</a> · <a href="../../app/src/main/java/com/ttomoney/app/ui/LedgerDesign.kt">LedgerDesign.kt</a></p>
 </section>
 
 <section id="home" aria-labelledby="home-title">
@@ -84,9 +88,9 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/home.webp"><img src="assets/home.webp" width="648" height="1440" alt="이번 달 합계와 최근 내역이 표시된 Android 홈"></a><figcaption>Android · 홈 · 라이트</figcaption></figure>
     <div>
       <dl class="spec">
-        <dt>위쪽</dt><dd>상·좌·우 16 dp. ‘이번 달’ 22 sp Semibold, 연월 13 sp, 바로 아래 두 칸 합계</dd>
-        <dt>바로가기</dt><dd>버튼 사이 8 dp. ‘오늘 내역’은 일간 내역으로 이동. 대기가 있으면 ‘확인할 내역 N건’ 표시</dd>
-        <dt>최근 내역</dt><dd>위쪽 여백 16 dp, 제목 17 sp Medium, 날짜 11 sp. 최신 세 건의 거래 행과 ‘전체 보기’</dd>
+        <dt>위쪽</dt><dd>좌우 20 dp, 상단 24 dp. ‘이번 달’ 20 sp, 연월 12 sp. 월 지출 42 sp 아래 수입 18 sp</dd>
+        <dt>바로가기</dt><dd>‘오늘 내역’은 수입 줄 오른쪽에서 일간 내역으로 이동. 대기가 있으면 별도 줄에 표시</dd>
+        <dt>최근 내역</dt><dd>위쪽 여백 12 dp, 제목 20 sp, 날짜 12 sp. 최근 세 건을 같은 날짜끼리 묶고 ‘전체 보기’ 제공</dd>
         <dt>스크롤</dt><dd>목록 끝 20 dp 여유. 행을 누르면 거래 상세, 하단 고정 줄에서 기록 추가</dd>
         <dt>빈 상태</dt><dd>합계 수입 0 / 지출 0. 최근 내역 아래 ‘아직 기록이 없어요.’와 기록 추가 버튼</dd>
       </dl>
@@ -102,10 +106,10 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/year.webp"><img loading="lazy" src="assets/year.webp" width="648" height="1440" alt="12개월을 네 칸씩 배치한 Android 연간 달력"></a><figcaption>연간 달력</figcaption></figure>
   </div>
   <dl class="spec">
-    <dt>기간 헤더</dt><dd>날짜 20 sp Medium · 위아래 12 dp. 날짜 글자 탭으로 선택기, 양쪽 화살표로 이전·다음. 일·주·월·연 칩은 동일 너비, 간격 4 dp, 글자 12 sp</dd>
-    <dt>도구 행</dt><dd>합계와 ‘이 기간 공유’, 대기 배너가 있으면 확인함·닫기. 상단 8 dp를 두고 건수·오늘로·목록·달력 표시</dd>
+    <dt>기간 헤더</dt><dd>왼쪽 날짜 20 sp Semibold, 위아래 12 dp. 글자를 눌러 날짜 선택, 오른쪽 화살표로 이전·다음. 일·주·월·연은 동일 너비의 밑줄 탭, 최소 높이 48 dp</dd>
+    <dt>도구 행</dt><dd>합계와 대기 안내 아래 건수·오늘로·공유 아이콘. 목록·달력은 별도 밑줄 탭</dd>
     <dt>날짜 그룹</dt><dd>위 18 dp, 아래 8 dp. 날짜 12 sp, 오른쪽 소계 11 sp. 구분선을 따라 여러 날짜 내역을 계속 스크롤</dd>
-    <dt>거래 행</dt><dd>위아래 8 dp. 첫 줄 왼쪽 분류 11 sp 강조색, 오른쪽 자동·수동·메모·사진 11 sp 보조 태그. 태그 간 5 dp, 좌우 3 dp, 반경 3 dp. 4 dp 아래 거래명 18 sp와 우측 금액 20 sp, 둘 사이 12 dp. 구분선 위 9 dp. 제목이 길면 줄바꿈</dd>
+    <dt>거래 행</dt><dd>위아래 12 dp. 분류 12 sp와 보조 태그 11 sp는 배경 없이 8 dp 간격. 4 dp 아래 같은 줄에 거래명 16 sp와 오른쪽 금액 18 sp. 제목은 최대 두 줄</dd>
     <dt>일·주·월 달력</dt><dd>월요일 시작 7열 균등. 요일 11 sp, 날짜 12 sp, 지출 10 sp. 날짜 칸 최소 44 dp, 상하 5 dp, 선택 반경 8 dp. 날짜 탭으로 아래 내역에 이동. 내역을 더 내려 본 뒤 ‘달력으로’ 복귀</dd>
     <dt>연간 달력</dt><dd>4열 × 3행. 열 간격 5 dp, 행 간격 4 dp. 칸 최소 48 dp, 반경 6 dp, 위아래 3 dp. 월 12 sp, 지출 10 sp. 월을 누르면 월간 달력으로 이동</dd>
     <dt>상태</dt><dd>기간을 바꿔도 목록·달력 선택 유지. 빈 기간과 거래 없는 날짜는 각각 안내. 배너를 닫으면 대기 건은 확인함에 남아요. 내역 목록 끝 여유 20 dp</dd>
@@ -120,9 +124,9 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/detail.webp"><img loading="lazy" src="assets/detail.webp" width="648" height="1440" alt="거래명, 금액, 메모와 수정 버튼이 있는 Android 거래 상세 시트"></a><figcaption>거래 상세</figcaption></figure>
   </div>
   <dl class="spec">
-    <dt>작성 구조</dt><dd>전체 화면 대화상자. 헤더 좌우 16 dp, 상하 6 dp. 제목은 왼쪽 <code>titleLarge</code>, 오른쪽에 취소와 채워진 저장 버튼. 본문 좌우 16 dp, 상하 12 dp, 필드 간 12 dp. 수입·지출은 같은 너비의 분할 버튼</dd>
-    <dt>입력과 오류</dt><dd>금액은 28 sp Semibold, 반경 16 dp. 날짜·분류는 한 표면에 묶고 행 최소 높이 50 dp, 안쪽 좌우 14 dp. 날짜는 행 전체로 선택기를 열어요. 오류는 금액·날짜 아래에 표시하고 입력을 보존해요. 자료가 없을 때 분류는 미분류. 저장 중 18 dp 진행 원, 2 dp 선</dd>
-    <dt>결제 문구</dt><dd>신규 작성에서 붙여넣기 → 추출한 값 확인·수정 → 저장. 붙여넣기 버튼 최소 높이 48 dp, 반경 12 dp. 누적액은 금액 후보에서 제외해요. 연도 없는 날짜는 오늘까지의 최근 날짜로 제안하고 확인 문구를 표시해요. 중복 후보 비교 영역은 최대 260 dp, 내부 스크롤</dd>
+    <dt>작성 구조</dt><dd>전체 화면 대화상자. 헤더 좌우 20 dp, 상하 8 dp. 왼쪽 제목 20 sp, 오른쪽 취소와 저장. 본문 좌우 20 dp, 요소 간 12 dp. 수입·지출은 같은 너비의 밑줄 탭</dd>
+    <dt>입력과 오류</dt><dd>금액은 32 sp Semibold로 크게 표시하고 빈칸에는 0 힌트를 보여줘요. 날짜·분류는 구분선 행, 최소 높이 48 dp. 날짜는 행 전체로 선택기를 열어요. 오류는 금액·날짜 아래에 표시하고 입력을 보존해요. 자료가 없을 때 분류는 미분류. 저장 중 18 dp 진행 원, 2 dp 선</dd>
+    <dt>결제 문구</dt><dd>신규 작성에서 붙여넣기 → 추출한 값 확인·수정 → 저장. 붙여넣기는 금액 아래 보조 동작. 누적액은 금액 후보에서 제외해요. 연도 없는 날짜는 오늘까지의 최근 날짜로 제안하고 확인 문구를 표시해요. 중복 후보 비교 영역은 최대 260 dp, 내부 스크롤</dd>
     <dt>사진</dt><dd>시스템 사진 선택, 최대 5장·장당 10 MB. 썸네일 88 × 88 dp, 간격 8 dp. 확대 화면은 반경 16 dp, 내부 12 dp, 이미지 높이 420 dp 및 비율 유지</dd>
     <dt>상세 시트</dt><dd>패딩 20 dp, 요소 간 12 dp, 끝 24 dp. 거래명 23 sp, 금액 30 sp. 날짜·분류와 입력 출처 다음에 구분선과 메모. 삭제 후 스낵바의 ‘실행 취소’로 복구. 자동 내역에서 가맹점 제외 가능</dd>
   </dl>
@@ -137,7 +141,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/inbox-decision.webp"><img loading="lazy" src="assets/inbox-decision.webp" width="648" height="1440" alt="이번만 제외, 이 가맹점 제외, 내역 확인 동작을 보여주는 결제 확인 대화상자"></a><figcaption>확인·제외 선택</figcaption></figure>
   </div>
     <dl class="spec">
-      <dt>목록</dt><dd>패딩 16 dp. 제목 20 sp Medium. 대기 N / 제외 N 칩 간격 8 dp. 행 위아래 9 dp, 정보와 금액 사이 12 dp. 가맹점 15 sp Medium, 사유 11 sp, 금액 16 sp</dd>
+      <dt>목록</dt><dd>좌우 20 dp. 제목 20 sp. 대기 N / 제외 N 밑줄 탭. 가맹점 16 sp와 우측 금액 18 sp. 사유는 보조 글자</dd>
       <dt>대기 상세</dt><dd>가맹점 또는 ‘결제 알림’을 제목으로, 출처·날짜·금액과 사유를 6 dp 간격으로 표시. ‘내역 확인’, ‘이번만 제외’, 가맹점을 추출했으면 ‘이 가맹점 제외’</dd>
       <dt>제외와 복원</dt><dd>가맹점 제외를 확인하면 이후 같은 가맹점 결제에도 적용. 제외 상세에서 ‘확인함으로 복원’으로 해당 후보를 다시 검토</dd>
       <dt>빈 상태</dt><dd>칩 아래 12 dp. ‘확인할 내역이 없어요.’ 또는 ‘제외한 내역이 없어요.’</dd>
@@ -153,7 +157,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
     <figure><a class="shot" href="assets/dark.webp"><img loading="lazy" src="assets/dark.webp" width="648" height="1440" alt="다크 모드가 적용된 Android 홈"></a><figcaption>다크 모드</figcaption></figure>
   </div>
   <dl class="spec">
-    <dt>설정 첫 화면</dt><dd>좌우 16 dp. ‘또머니’ 중앙 32 sp Bold, 위아래 24 dp. 설정 제목 14 sp. 화면 모드 13 sp, 라이트·다크 11 sp 칩 간격 4 dp. 분류 관리, 자동 입력 설정, 백업 가져오기, 개인정보 처리 안내를 구분선으로 나눠요</dd>
+    <dt>설정 첫 화면</dt><dd>좌우 20 dp. ‘또머니’ 중앙 로고. 라이트·다크는 밑줄 탭. 분류·자동 입력·백업·개인정보를 전체 너비 메뉴 행으로 나눠요</dd>
     <dt>분류 관리</dt><dd>분류 이름 14 sp. 이름 변경·숨기기. 이름 입력과 추가 버튼 간 8 dp. 내역에 쓰인 분류를 숨겨도 해당 거래의 분류는 유지</dd>
     <dt>자동 등록</dt><dd>스위치 행 최소 높이 48 dp. 권한 안내 12 sp. 최초 활성화 또는 권한 접근 전 동의 대화상자. Android 알림 접근을 설정하고 돌아오면 권한 상태 갱신</dd>
     <dt>결제 알림 앱</dt><dd>설치되고 활성화된 지원 앱만 체크박스로 선택. 행 최소 48 dp, 체크박스와 이름 간격 12 dp, 앱 이름 14 sp. 들어오거나 앱이 다시 활성화될 때 설치 상태를 조회. 카카오톡 지정 결제 채널은 확인함으로 이동</dd>
@@ -166,7 +170,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 <section id="share" aria-labelledby="share-title">
   <h2 id="share-title">선택 기간 파일 공유</h2>
   <div class="screen">
-    <figure><a class="shot" href="assets/share.webp"><img loading="lazy" src="assets/share.webp" width="648" height="1440" alt="공유할 기간과 건수, 포함되는 필드를 알려주는 Android 공유 확인 대화상자"></a><figcaption>내역 → 이 기간 공유</figcaption></figure>
+    <figure><a class="shot" href="assets/share.webp"><img loading="lazy" src="assets/share.webp" width="648" height="1440" alt="공유할 기간과 건수, 포함되는 필드를 알려주는 Android 공유 확인 대화상자"></a><figcaption>내역 → 공유 아이콘</figcaption></figure>
     <div><dl class="spec">
       <dt>진입</dt><dd>내역에서 선택한 일·주·월·연 기간 공유. 거래가 0건이면 버튼 비활성</dd>
       <dt>확인</dt><dd>Material3 기본 대화상자. ‘내역 파일 공유’ 아래 기간과 건수, 포함 항목을 8 dp 간격으로 안내. 취소 / 공유하기</dd>
@@ -179,7 +183,7 @@ figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:7px}
 <section id="backup" aria-labelledby="backup-title">
   <h2 id="backup-title">편한가계부 백업 가져오기</h2>
   <div class="screen">
-    <figure><a class="shot" href="assets/backup.webp"><img loading="lazy" src="assets/backup.webp" width="648" height="1440" alt="가상의 백업에서 새 내역, 수입, 지출, 중복 건수를 보여주는 가져오기 미리보기"></a><figcaption>설정 → 편한가계부 백업 가져오기</figcaption></figure>
+    <figure><a class="shot" href="assets/backup.webp"><img loading="lazy" src="assets/backup.webp" width="648" height="1440" alt="가상의 백업에서 새 내역과 중복 건수를 보여주는 가져오기 미리보기"></a><figcaption>설정 → 편한가계부 백업 가져오기</figcaption></figure>
     <div><dl class="spec">
       <dt>진입</dt><dd>공통 설정 행. 설명 12 sp, 아래 여백 8 dp. Android 파일 선택기에서 SQLite 백업 선택</dd>
       <dt>미리보기</dt><dd>Material3 기본 대화상자. 내용 간격 8 dp. 새 내역·수입·지출 건수, 포함 기간, 중복과 지원하지 않는 거래 건수, 취소 / 가져오기</dd>

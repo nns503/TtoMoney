@@ -6,10 +6,15 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,30 +42,48 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var privacyLinkError by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Text("또머니", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp), fontSize = 32.sp,
-            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("설정", fontSize = 14.sp)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("화면 모드", fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(!dark, onClick = { model.setDarkMode(false) }, label = { Text("라이트", fontSize = 11.sp) })
-                FilterChip(dark, onClick = { model.setDarkMode(true) }, label = { Text("다크", fontSize = 11.sp) })
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = LedgerSpace.gutter)) {
+        Text(
+            "또머니",
+            Modifier.fillMaxWidth().padding(top = LedgerSpace.section, bottom = LedgerSpace.section),
+            fontSize = 32.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Text("설정", style = LedgerType.section)
+        Row(
+            Modifier.fillMaxWidth().padding(top = LedgerSpace.related, bottom = LedgerSpace.related),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row),
+        ) {
+            Text("화면 모드", Modifier.weight(1f), style = LedgerType.title)
+            LedgerChoices(
+                labels = listOf("라이트", "다크"),
+                selectedIndex = if (dark) 1 else 0,
+                onSelect = { model.setDarkMode(it == 1) },
+                modifier = Modifier.weight(1.25f),
+            )
+        }
+        HorizontalDivider()
+        SettingsRow("분류 관리", expanded = showCategories, onClick = { showCategories = !showCategories })
+        if (showCategories) {
+            Column(Modifier.padding(bottom = LedgerSpace.row)) { CategorySettings(model) }
+        }
+        HorizontalDivider()
+        SettingsRow("자동 입력 설정", expanded = showImports, onClick = { showImports = !showImports })
+        if (showImports) {
+            Column(Modifier.padding(bottom = LedgerSpace.row)) {
+                AutomaticImportSettingsPanel(model, hasNotificationAccess)
             }
         }
         HorizontalDivider()
-        TextButton(onClick = { showCategories = !showCategories }) { Text("분류 관리") }
-        if (showCategories) CategorySettings(model)
-        HorizontalDivider()
-        TextButton(onClick = { showImports = !showImports }) { Text("자동 입력 설정") }
-        if (showImports) AutomaticImportSettingsPanel(model, hasNotificationAccess)
-        HorizontalDivider()
         BackupImportSettings(model)
         HorizontalDivider()
-        TextButton(onClick = { showPrivacy = true }) { Text("개인정보 처리 안내") }
-        Text("기록과 사진은 이 기기에 저장돼요.", Modifier.padding(bottom = 16.dp), fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsRow("개인정보 처리 안내", detail = "기록과 사진은 이 기기에 저장돼요.",
+            onClick = { showPrivacy = true })
+        Spacer(Modifier.height(LedgerSpace.gutter))
     }
     if (showPrivacy) {
         AlertDialog(
@@ -86,22 +112,59 @@ internal fun LedgerSettings(model: LedgerViewModel, dark: Boolean, hasNotificati
 }
 
 @Composable
+private fun SettingsRow(
+    title: String,
+    onClick: () -> Unit,
+    detail: String? = null,
+    expanded: Boolean? = null,
+    enabled: Boolean = true,
+) {
+    val icon: ImageVector = when (expanded) {
+        null -> Icons.Outlined.ChevronRight
+        true -> Icons.Outlined.ExpandLess
+        false -> Icons.Outlined.ExpandMore
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = LedgerSpace.target).padding(vertical = LedgerSpace.row)
+            .semantics {
+                if (expanded != null) stateDescription = if (expanded) "펼쳐짐" else "접힘"
+            },
+        horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight)) {
+            Text(title, style = LedgerType.title,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else muted)
+            detail?.let { Text(it, style = LedgerType.caption, color = muted) }
+        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = muted)
+    }
+}
+
+@Composable
 private fun BackupImportSettings(model: LedgerViewModel) {
     val state by model.backupImport.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(model::inspectBackup)
     }
     var pickerError by remember { mutableStateOf(false) }
-    TextButton(enabled = state == BackupImportState.Idle, onClick = {
-        pickerError = false
-        try {
-            picker.launch(arrayOf("*/*"))
-        } catch (_: ActivityNotFoundException) {
-            pickerError = true
-        }
-    }) { Text("편한가계부 백업 가져오기") }
-    Text("Android에서 내보낸 SQLite 백업을 선택해 주세요.", Modifier.padding(bottom = 8.dp), fontSize = 12.sp)
-    if (pickerError) Text("Android 파일 선택기를 열지 못했어요.", fontSize = 12.sp)
+    SettingsRow(
+        "편한가계부 백업 가져오기",
+        enabled = state == BackupImportState.Idle,
+        detail = "Android에서 내보낸 SQLite 백업을 선택해 주세요.",
+        onClick = {
+            pickerError = false
+            try {
+                picker.launch(arrayOf("*/*"))
+            } catch (_: ActivityNotFoundException) {
+                pickerError = true
+            }
+        },
+    )
+    if (pickerError) Text("Android 파일 선택기를 열지 못했어요.", style = LedgerType.caption,
+        color = MaterialTheme.colorScheme.error)
 
     when (val current = state) {
         BackupImportState.Idle -> Unit
@@ -254,9 +317,8 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
         ExclusionRow(merchant) { model.removeMerchantExclusion(merchant) }
     }
     var showKeywords by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { showKeywords = !showKeywords }) {
-        Text("알림 문구 키워드 ${settings.excludedKeywords.size}개")
-    }
+    SettingsRow("알림 문구 키워드 ${settings.excludedKeywords.size}개", expanded = showKeywords,
+        onClick = { showKeywords = !showKeywords })
     if (showKeywords) {
         Text("키워드가 알림 문구에 포함되면 제외해요.", fontSize = 12.sp)
         settings.excludedKeywords.sorted().forEach { value ->
@@ -340,7 +402,7 @@ private fun PaymentPreview(model: LedgerViewModel) {
     var text by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<ParsedPayment?>(null) }
     var tested by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) { Text("알림 처리 미리보기") }
+    SettingsRow("알림 처리 미리보기", expanded = open, onClick = { open = !open })
     if (open) {
         OutlinedTextField(text, {
             text = it.take(4096)
@@ -361,6 +423,6 @@ private fun PaymentPreview(model: LedgerViewModel) {
 
 @Composable
 private fun SettingsHeading(title: String) {
-    HorizontalDivider(Modifier.padding(vertical = 10.dp))
-    Text(title, Modifier.padding(bottom = 5.dp), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+    HorizontalDivider(Modifier.padding(top = LedgerSpace.related, bottom = LedgerSpace.row))
+    Text(title, Modifier.padding(bottom = LedgerSpace.tight), style = LedgerType.title)
 }

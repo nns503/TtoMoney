@@ -8,12 +8,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -25,9 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,21 +61,25 @@ internal fun signed(entry: LedgerEntry) = (if (entry.kind == EntryKind.INCOME) "
 fun LedgerApp(model: LedgerViewModel) {
     val dark by model.darkMode.collectAsStateWithLifecycle()
     val colors = if (dark) darkColorScheme(
-        primary = Color(0xFFBAD1BC), onPrimary = Color(0xFF1B2B20),
-        primaryContainer = Color(0xFF334B38), onPrimaryContainer = Color(0xFFD4E8D5),
-        secondary = Color(0xFFBAD1BC), onSecondary = Color(0xFF1B2B20),
-        secondaryContainer = Color(0xFF334B38), onSecondaryContainer = Color(0xFFD4E8D5),
-        background = Color(0xFF191C1A), surface = Color(0xFF191C1A),
-        surfaceVariant = Color(0xFF252C27), onSurfaceVariant = Color(0xFFADB8B0),
-        onSurface = Color(0xFFE4EAE4), outlineVariant = Color(0xFF3C483F),
+        primary = Color(0xFFB5D0BA), onPrimary = Color(0xFF182D20),
+        primaryContainer = Color(0xFF263B2D), onPrimaryContainer = Color(0xFFD4E6D6),
+        secondary = Color(0xFFC2CCC4), onSecondary = Color(0xFF202A23),
+        secondaryContainer = Color(0xFF313B33), onSecondaryContainer = Color(0xFFE1E9E1),
+        background = LedgerDarkSurface, surface = LedgerDarkSurface,
+        surfaceVariant = Color(0xFF212822), onSurfaceVariant = Color(0xFFABB8AE),
+        onSurface = Color(0xFFE7EDE7), outline = Color(0xFF879589), outlineVariant = Color(0xFF384239),
+        surfaceContainerLow = Color(0xFF1B211C), surfaceContainer = Color(0xFF212822),
+        surfaceContainerHigh = Color(0xFF2A322B), surfaceContainerHighest = Color(0xFF313B33),
     ) else lightColorScheme(
-        primary = Color(0xFF47634A), onPrimary = Color.White,
-        primaryContainer = Color(0xFFE5EDE4), onPrimaryContainer = Color(0xFF2B4430),
-        secondary = Color(0xFF47634A), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE5EDE4), onSecondaryContainer = Color(0xFF2B4430),
+        primary = Color(0xFF315441), onPrimary = Color.White,
+        primaryContainer = Color(0xFFE8F0E9), onPrimaryContainer = Color(0xFF233D2D),
+        secondary = Color(0xFF56665A), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFEDF1ED), onSecondaryContainer = Color(0xFF263B2D),
         background = Color.White, surface = Color.White,
-        surfaceVariant = Color(0xFFF6F8F6), onSurfaceVariant = Color(0xFF667169),
-        onSurface = Color(0xFF171B18), outlineVariant = Color(0xFFE8EDE9),
+        surfaceVariant = Color(0xFFF4F6F3), onSurfaceVariant = Color(0xFF5C675F),
+        onSurface = Color(0xFF171D18), outline = Color(0xFF78847A), outlineVariant = Color(0xFFE1E7E1),
+        surfaceContainerLow = Color(0xFFF8FAF7), surfaceContainer = Color(0xFFF4F6F3),
+        surfaceContainerHigh = Color(0xFFEDF1ED), surfaceContainerHighest = Color(0xFFE8EDE7),
     )
     MaterialTheme(colorScheme = colors) { LedgerContent(model, dark) }
 }
@@ -166,9 +175,8 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         bottomBar = {
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
                 if ((tab == "홈" || tab == "내역") && ready) {
-                    HorizontalDivider()
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (tab == "내역" && calendar && showCalendarReturn) {
@@ -177,7 +185,8 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                         Spacer(Modifier.weight(1f))
                         Button(
                             onClick = { model.openEditor() },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "기록 추가" },
+                            modifier = Modifier.heightIn(min = LedgerSpace.target).semantics { contentDescription = "기록 추가" },
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -186,20 +195,29 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                         }
                     }
                 }
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
                     listOf(
                         "홈" to Icons.Outlined.Home,
                         "내역" to Icons.Outlined.AccountBalanceWallet,
                         "확인함" to Icons.Outlined.Inbox,
                         "설정" to Icons.Outlined.Tune,
                     ).forEach { (name, icon) ->
-                        NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = {
+                        val selected = tab == name
+                        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 56.dp).selectable(selected, role = Role.Tab) { tab = name }
+                                .padding(vertical = LedgerSpace.related),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight, Alignment.CenterVertically),
+                        ) {
                             BadgedBox(badge = {
                                 if (name == "확인함" && pendingImports.isNotEmpty()) {
                                     Badge { Text(pendingImports.size.toString()) }
                                 }
-                            }) { Icon(icon, null) }
-                        }, label = { Text(name, fontSize = 11.sp) })
+                            }) { Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp)) }
+                            Text(name, color = tint, style = LedgerType.caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                        }
                     }
                 }
             }
@@ -232,31 +250,20 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.padding(insets).fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = LedgerSpace.gutter, end = LedgerSpace.gutter, bottom = LedgerSpace.gutter),
                 ) {
                     item(key = "period") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(top = LedgerSpace.related), verticalAlignment = Alignment.CenterVertically) {
+                            Text(period.title(anchor), Modifier.weight(1f).clickable(onClick = ::chooseDate)
+                                .padding(vertical = LedgerSpace.row), style = LedgerType.section, maxLines = 2)
                             IconButton(onClick = { val next = period.shift(anchor, -1); anchorText = next.toString(); selectedText = next.toString(); resetPosition() }) { Icon(Icons.Outlined.ChevronLeft, "이전 기간") }
-                            Text(period.title(anchor), Modifier.weight(1f).clickable(onClick = ::chooseDate).padding(vertical = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1)
                             IconButton(onClick = { val next = period.shift(anchor, 1); anchorText = next.toString(); selectedText = next.toString(); resetPosition() }) { Icon(Icons.Outlined.ChevronRight, "다음 기간") }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LedgerPeriod.entries.forEach { option ->
-                                FilterChip(
-                                    selected = period == option,
-                                    onClick = { periodName = option.name; anchorText = selectedText; resetPosition() },
-                                    label = { Text(option.label, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        LedgerChoices(LedgerPeriod.entries.map { it.label }, period.ordinal,
+                            onSelect = { periodName = LedgerPeriod.entries[it].name; anchorText = selectedText; resetPosition() })
                     }
                     item(key = "totals") {
                         Totals(visible)
-                        TextButton(enabled = visible.isNotEmpty(), onClick = {
-                            sharePeriod = true
-                            shareError = false
-                        }) { Text("이 기간 공유", fontSize = 12.sp) }
                         val newestPending = pendingImports.maxOfOrNull { it.updatedAt }
                         if (newestPending != null && dismissedImportsAt < newestPending) {
                             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant,
@@ -269,16 +276,18 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                         }
                     }
                     item(key = "view") {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${visible.size}건의 내역", fontSize = 12.sp)
-                                TextButton(onClick = { anchorText = today.toString(); selectedText = today.toString(); resetPosition() }) { Text("오늘로", fontSize = 11.sp) }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${visible.size}건의 내역", Modifier.weight(1f), style = LedgerType.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { anchorText = today.toString(); selectedText = today.toString(); resetPosition() }) {
+                                Text("오늘로", style = LedgerType.caption)
                             }
-                            Row {
-                                TextButton(onClick = { calendar = false; resetPosition() }) { Text("목록", fontSize = 12.sp, fontWeight = if (!calendar) FontWeight.Bold else FontWeight.Normal) }
-                                TextButton(onClick = { calendar = true; resetPosition() }) { Text("달력", fontSize = 12.sp, fontWeight = if (calendar) FontWeight.Bold else FontWeight.Normal) }
+                            IconButton(enabled = visible.isNotEmpty(), onClick = { sharePeriod = true; shareError = false }) {
+                                Icon(Icons.Outlined.Share, "이 기간 공유", Modifier.size(20.dp))
                             }
                         }
+                        LedgerChoices(listOf("목록", "달력"), if (calendar) 1 else 0,
+                            onSelect = { calendar = it == 1; resetPosition() })
                     }
                     if (calendar) item(key = "calendar") {
                         CalendarGrid(period, anchor, selectedDate, entries,
@@ -292,7 +301,8 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     groups.forEach { (date, rows) ->
                         item(key = "day:$date") {
                             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(date.format(DateTimeFormatter.ofPattern(if (period == LedgerPeriod.MONTH) "d일 E요일" else "M월 d일 E요일", Locale.KOREAN)), fontSize = 12.sp)
+                                Text(date.format(DateTimeFormatter.ofPattern(if (period == LedgerPeriod.MONTH) "d일 E요일" else "M월 d일 E요일", Locale.KOREAN)),
+                                    style = LedgerType.caption, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 val expense = rows.filter { it.kind == EntryKind.EXPENSE }.sumOf { it.amount }
                                 val income = rows.filter { it.kind == EntryKind.INCOME }.sumOf { it.amount }
                                 Text(listOfNotNull(if (income > 0) "수입 ${money(income)}" else null, if (expense > 0) "지출 ${money(expense)}" else null).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -415,72 +425,115 @@ private fun LedgerHome(
     val monthly = remember(entries, start) { entries.filter { it.date >= start && it.date < end } }
     val recent = remember(entries) {
         entries.sortedWith(compareByDescending<LedgerEntry> { it.date }.thenByDescending { it.createdAt }).take(3)
+            .groupBy { it.date }
     }
+    val income = monthly.filter { it.kind == EntryKind.INCOME }.sumOf { it.amount }
+    val expense = monthly.filter { it.kind == EntryKind.EXPENSE }.sumOf { it.amount }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = LedgerSpace.gutter, end = LedgerSpace.gutter,
+            top = LedgerSpace.section, bottom = LedgerSpace.gutter),
     ) {
         item {
-            Text("이번 달", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Text(LedgerPeriod.MONTH.title(today), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Totals(monthly)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onToday) { Text("오늘 내역") }
-                if (pendingCount > 0) {
-                    FilledTonalButton(onClick = onInbox) { Text("확인할 내역 ${pendingCount}건") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LedgerSpace.related),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("이번 달", Modifier.weight(1f), style = LedgerType.section)
+                Text(LedgerPeriod.MONTH.title(today), style = LedgerType.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(LedgerSpace.section))
+            Text("지출", style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LedgerNumber(money(expense), LedgerType.display, Modifier.fillMaxWidth(), minSize = 22)
+            Spacer(Modifier.height(LedgerSpace.row))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("수입", style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(LedgerSpace.related))
+                LedgerNumber(money(income), LedgerType.amount, Modifier.weight(1f))
+                TextButton(onClick = onToday) { Text("오늘 내역") }
+            }
+            HorizontalDivider()
+            if (pendingCount > 0) {
+                Row(Modifier.fillMaxWidth().heightIn(min = LedgerSpace.target).clickable(onClick = onInbox),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("확인할 내역 ${pendingCount}건", Modifier.weight(1f), style = LedgerType.title)
+                    Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(20.dp))
                 }
+                HorizontalDivider()
             }
         }
         item {
             Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
+                Modifier.fillMaxWidth().padding(top = LedgerSpace.row),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("최근 내역", fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text("최근 내역", Modifier.weight(1f), style = LedgerType.section)
                 TextButton(onClick = onHistory) { Text("전체 보기") }
             }
             if (recent.isEmpty()) {
-                Text("아직 기록이 없어요.", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("아직 기록이 없어요.", Modifier.padding(vertical = LedgerSpace.row),
+                    style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(recent, key = { it.id }) { entry ->
-            Text(entry.date.format(DateTimeFormatter.ofPattern("M월 d일")), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            EntryRow(entry, onClick = { onEntry(entry) })
+        recent.forEach { (date, rows) ->
+            item(key = "recent:$date") {
+                Text(date.format(DateTimeFormatter.ofPattern("M월 d일")), Modifier.padding(top = LedgerSpace.related),
+                    style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(rows, key = { it.id }) { entry -> EntryRow(entry, onClick = { onEntry(entry) }) }
         }
     }
 }
 
 @Composable
 private fun Totals(entries: List<LedgerEntry>) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = LedgerSpace.gutter, bottom = LedgerSpace.row),
+        horizontalArrangement = Arrangement.spacedBy(LedgerSpace.gutter)) {
         EntryKind.entries.reversed().forEach { kind ->
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(kind.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money(entries.filter { it.kind == kind }.sumOf { it.amount }), Modifier.fillMaxWidth(), textAlign = TextAlign.End, fontSize = 24.sp, fontWeight = FontWeight.Medium, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 24.sp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight)) {
+                Text(kind.label, style = LedgerType.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LedgerNumber(money(entries.filter { it.kind == kind }.sumOf { it.amount }),
+                    LedgerType.total, Modifier.fillMaxWidth())
             }
         }
     }
 }
 
 @Composable
+private fun LedgerNumber(
+    value: String,
+    style: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier,
+    minSize: Int = 12,
+    align: TextAlign = TextAlign.Start,
+) {
+    Text(value, modifier, style = style, textAlign = align, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = minSize.sp, maxFontSize = style.fontSize))
+}
+
+@Composable
 private fun EntryRow(entry: LedgerEntry, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp).semantics(mergeDescendants = true) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {
         contentDescription = "${entry.displayTitle}, ${entry.kind.label} ${money(entry.amount)}원, ${entry.category}, ${if (entry.automatic) "자동 입력" else "직접 입력"}"
     }) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(entry.category, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOfNotNull(if (entry.automatic) "자동" else "수동", if (entry.memo.isNotBlank()) "메모" else null, if (entry.photos.isNotEmpty()) "사진" else null).forEach {
-                    Text(it, Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(vertical = LedgerSpace.row),
+            verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(LedgerSpace.related),
+                verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight)) {
+                Text(entry.category, style = LedgerType.caption, fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                listOfNotNull(if (entry.automatic) "자동" else "수동", if (entry.memo.isNotBlank()) "메모" else null,
+                    if (entry.photos.isNotEmpty()) "사진" else null).forEach { tag ->
+                    Text(tag, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LedgerSpace.row)) {
+                Text(entry.displayTitle, Modifier.weight(1.6f).alignByBaseline(), style = LedgerType.title,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                LedgerNumber(signed(entry), LedgerType.amount, Modifier.weight(1f).alignByBaseline(), minSize = 10, align = TextAlign.End)
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.displayTitle, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            Text(signed(entry), fontSize = 20.sp, fontWeight = FontWeight.Medium)
-        }
-        HorizontalDivider(Modifier.padding(top = 9.dp))
+        HorizontalDivider()
     }
 }
 

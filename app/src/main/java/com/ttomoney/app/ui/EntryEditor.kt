@@ -1,6 +1,5 @@
 package com.ttomoney.app.ui
 
-import androidx.compose.material3.ExperimentalMaterial3Api
 import android.app.DatePickerDialog
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,16 +35,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -63,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -76,7 +71,6 @@ import com.ttomoney.app.data.PhotoStore
 import java.time.LocalDate
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -98,18 +92,17 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
         Scaffold { insets ->
             Column(Modifier.fillMaxSize().padding(insets)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = LedgerSpace.gutter, vertical = LedgerSpace.related),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         if (editor.original == null) "새 기록" else "기록 수정",
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LedgerType.section,
                     )
                     TextButton(onClick = model::closeEditor, enabled = !editor.saving) { Text("취소") }
-                    Button(onClick = { model.save() }, enabled = !editor.saving) {
+                    Button(onClick = { model.save() }, enabled = !editor.saving, shape = RoundedCornerShape(12.dp)) {
                         if (editor.saving) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                         } else Text("저장")
@@ -117,17 +110,26 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                 }
                 HorizontalDivider()
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = LedgerSpace.gutter),
+                    verticalArrangement = Arrangement.spacedBy(LedgerSpace.row),
                 ) {
+                    LedgerChoices(EntryKind.entries.map { it.label }, input.kind.ordinal,
+                        onSelect = { model.updateInput(input.copy(kind = EntryKind.entries[it])) },
+                        enabled = !editor.saving)
+                    EntryAmount(
+                        amount = input.amount,
+                        error = editor.errors.amount,
+                        enabled = !editor.saving,
+                        onChange = { model.updateInput(input.copy(amount = it)) },
+                    )
                     if (editor.original == null && editor.candidate == null) {
-                        FilledTonalButton(enabled = !editor.saving, onClick = {
+                        TextButton(enabled = !editor.saving, onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             val clip = clipboard?.primaryClip
                             model.pastePayment(if (clip != null && clip.itemCount > 0) {
                                 clip.getItemAt(0).text?.toString().orEmpty()
                             } else "")
-                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+                        }, contentPadding = PaddingValues(horizontal = LedgerSpace.related)) {
                             Icon(Icons.Outlined.ContentPaste, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
                             Text("결제 문구 붙여넣기", fontWeight = FontWeight.Medium)
@@ -137,51 +139,28 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(8.dp),
                         ) {
                             Text(editor.candidate.reason.orEmpty(), Modifier.fillMaxWidth().padding(12.dp),
                                 style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        EntryKind.entries.forEachIndexed { index, kind ->
-                            SegmentedButton(
-                                selected = kind == input.kind,
-                                onClick = { model.updateInput(input.copy(kind = kind)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, EntryKind.entries.size),
-                                label = { Text(kind.label) }, enabled = !editor.saving,
-                            )
+                    Column {
+                        HorizontalDivider()
+                        EntryOption("날짜", input.date.ifBlank { "날짜 선택" }, !editor.saving, ::chooseDate, isDate = true)
+                        editor.errors.date?.let { error ->
+                            Text(error, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                    }
-                    TextField(
-                        value = input.amount,
-                        onValueChange = { model.updateInput(input.copy(amount = it)) },
-                        label = { Text("금액") }, suffix = { Text("원") },
-                        placeholder = { Text("0") },
-                        textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = editor.errors.amount != null,
-                        supportingText = editor.errors.amount?.let { error -> { Text(error) } },
-                        singleLine = true, enabled = !editor.saving, modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp), colors = entryFieldColors(),
-                    )
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Column {
-                            EntryOption("날짜", input.date.ifBlank { "날짜 선택" }, !editor.saving, ::chooseDate, isDate = true)
-                            editor.errors.date?.let { error ->
-                                Text(error, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            }
-                            HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                            var categoryOpen by remember { mutableStateOf(false) }
-                            Box {
-                                EntryOption("분류", input.category, !editor.saving, { categoryOpen = true })
-                                DropdownMenu(expanded = categoryOpen, onDismissRequest = { categoryOpen = false }) {
-                                    (listOf("미분류") + categories.map { it.name } + input.category).distinct().forEach { category ->
-                                        DropdownMenuItem(text = { Text(category) }, onClick = {
-                                            model.updateInput(input.copy(category = category)); categoryOpen = false
-                                        })
-                                    }
+                        HorizontalDivider()
+                        var categoryOpen by remember { mutableStateOf(false) }
+                        Box {
+                            EntryOption("분류", input.category, !editor.saving, { categoryOpen = true })
+                            DropdownMenu(expanded = categoryOpen, onDismissRequest = { categoryOpen = false }) {
+                                (listOf("미분류") + categories.map { it.name } + input.category).distinct().forEach { category ->
+                                    DropdownMenuItem(text = { Text(category) }, onClick = {
+                                        model.updateInput(input.copy(category = category)); categoryOpen = false
+                                    })
                                 }
                             }
                         }
@@ -198,10 +177,9 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                         value = input.title, onValueChange = { model.updateInput(input.copy(title = it)) },
                         label = { Text("내용") }, placeholder = { Text("어디에 썼나요?") },
                         singleLine = true, enabled = !editor.saving, modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp), colors = entryFieldColors(),
+                        colors = openFieldColors(),
                     )
-                    Text("메모 · 나만 보기", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("메모 · 나만 보기", Modifier.padding(top = LedgerSpace.related), style = LedgerType.title)
                     TextField(
                         value = input.memo, onValueChange = { model.updateInput(input.copy(memo = it)) },
                         label = { Text("메모") }, minLines = 2, maxLines = 5,
@@ -221,7 +199,7 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                                 }
                             }
                         }
-                        OutlinedButton(
+                        TextButton(
                             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             enabled = !editor.saving && editor.photos.size < PhotoStore.MAX_PHOTOS,
                         ) {
@@ -231,10 +209,42 @@ fun EntryEditor(editor: EditorState, model: LedgerViewModel) {
                         }
                     }
                     editor.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.size(LedgerSpace.section))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EntryAmount(amount: String, error: String?, enabled: Boolean, onChange: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.tight)) {
+        BasicTextField(
+            value = amount,
+            onValueChange = onChange,
+            enabled = enabled,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            textStyle = LedgerType.display.copy(fontSize = 32.sp, lineHeight = 40.sp, color = scheme.onSurface),
+            cursorBrush = SolidColor(scheme.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            decorationBox = { input ->
+                Column {
+                    Text("금액", style = LedgerType.caption, color = scheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().heightIn(min = LedgerSpace.target), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            if (amount.isEmpty()) Text("0", style = LedgerType.display.copy(fontSize = 32.sp, lineHeight = 40.sp),
+                                color = scheme.onSurfaceVariant)
+                            input()
+                        }
+                        Text("원", modifier = Modifier.padding(start = LedgerSpace.related), color = scheme.onSurfaceVariant)
+                    }
+                }
+            },
+        )
+        HorizontalDivider(color = if (error == null) scheme.outlineVariant else scheme.error)
+        if (error != null) Text(error, style = LedgerType.caption, color = scheme.error)
     }
 }
 
@@ -243,9 +253,9 @@ private fun EntryOption(label: String, value: String, enabled: Boolean, onClick:
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = LedgerSpace.target),
         shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(vertical = LedgerSpace.related),
     ) {
         Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(2f),
@@ -254,6 +264,14 @@ private fun EntryOption(label: String, value: String, enabled: Boolean, onClick:
         Icon(if (isDate) Icons.Outlined.CalendarMonth else Icons.Outlined.ChevronRight, null, modifier = Modifier.size(18.dp))
     }
 }
+
+@Composable
+private fun openFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent,
+    unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+)
 
 @Composable
 private fun entryFieldColors() = TextFieldDefaults.colors(
