@@ -43,6 +43,21 @@ class LedgerScenarioTest {
 
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label))
 
+    @Test fun homeShowsMonthlyTotalsAndOpensTodayHistory() {
+        seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 3750, date = today, title = "홈 테스트 결제"))
+        waitForLedger()
+        compose.onNodeWithText("홈").assertIsSelected()
+        compose.onNodeWithText("이번 달").assertIsDisplayed()
+        waitForText("3,750")
+        compose.onNodeWithText("홈 테스트 결제").assertIsDisplayed()
+        compose.onNodeWithText("오늘 내역").performClick()
+        compose.onNodeWithText("내역").assertIsSelected()
+        waitForText("1건의 내역")
+        compose.onNodeWithText("일간").assertIsSelected()
+        compose.onNodeWithText("홈").performClick()
+        compose.onNodeWithText("이번 달").assertIsDisplayed()
+    }
+
     @Test fun previousMonthHasSeparateTotalsAndTodayRestoresTheCurrentMonth() {
         val current = today.withDayOfMonth(1)
         val lastDayOfPreviousMonth = current.minusDays(1)
@@ -50,6 +65,7 @@ class LedgerScenarioTest {
         seed(LedgerEntry(kind = EntryKind.INCOME, amount = 75600, date = lastDayOfPreviousMonth, title = "전월 수입"))
         seed(LedgerEntry(kind = EntryKind.EXPENSE, amount = 1100, date = current, title = "당월 지출"))
         waitForLedger()
+        compose.onNodeWithText("내역").performClick()
 
         compose.onNodeWithContentDescription("이전 기간").performClick()
         waitForText("2건의 내역")
@@ -69,6 +85,7 @@ class LedgerScenarioTest {
                 title = if (day == 4) "달력 이동 대상" else "달력 테스트 $day"))
         }
         waitForLedger()
+        compose.onNodeWithText("내역").performClick()
         compose.onNodeWithText("달력").performClick()
         compose.onNodeWithText("4").performClick()
         waitForText("달력 이동 대상")
@@ -113,6 +130,7 @@ class LedgerScenarioTest {
             ))
         }
         try {
+            compose.onNodeWithText("내역").performClick()
             waitForText("확인할 내역 1건")
             compose.onNodeWithText("닫기").performClick()
             compose.onNodeWithText("확인할 내역 1건").assertDoesNotExist()

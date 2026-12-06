@@ -79,7 +79,7 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
     val editor by model.editor.collectAsStateWithLifecycle()
     val selectedEntry by model.selected.collectAsStateWithLifecycle()
     val pendingImports by model.pendingImports.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf("내역") }
+    var tab by rememberSaveable { mutableStateOf("홈") }
     var periodName by rememberSaveable { mutableStateOf(LedgerPeriod.MONTH.name) }
     val period = LedgerPeriod.valueOf(periodName)
     val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
@@ -158,7 +158,12 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("내역" to Icons.Outlined.AccountBalanceWallet, "확인함" to Icons.Outlined.Inbox, "설정" to Icons.Outlined.Tune).forEach { (name, icon) ->
+                listOf(
+                    "홈" to Icons.Outlined.Home,
+                    "내역" to Icons.Outlined.AccountBalanceWallet,
+                    "확인함" to Icons.Outlined.Inbox,
+                    "설정" to Icons.Outlined.Tune,
+                ).forEach { (name, icon) ->
                     NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = {
                         BadgedBox(badge = {
                             if (name == "확인함" && pendingImports.isNotEmpty()) {
@@ -170,9 +175,9 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
             }
         },
         floatingActionButton = {
-            if (tab == "내역" && ready) {
+            if ((tab == "홈" || tab == "내역") && ready) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (calendar && showCalendarReturn) {
+                    if (tab == "내역" && calendar && showCalendarReturn) {
                         FilledTonalButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) { Text("달력으로", fontSize = 12.sp) }
                     }
                     FloatingActionButton(onClick = { model.openEditor() }, shape = CircleShape) { Icon(Icons.Outlined.Add, "기록 추가") }
@@ -188,6 +193,22 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     Text(requireNotNull(error)); Button(onClick = model::load) { Text("다시 시도") }
                 }
                 !ready -> Box(Modifier.padding(insets).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                tab == "홈" -> LedgerHome(
+                    entries = entries,
+                    today = today,
+                    pendingCount = pendingImports.size,
+                    onHistory = { tab = "내역" },
+                    onToday = {
+                        anchorText = today.toString()
+                        selectedText = anchorText
+                        periodName = LedgerPeriod.DAY.name
+                        tab = "내역"
+                        resetPosition()
+                    },
+                    onInbox = { tab = "확인함" },
+                    onEntry = model::select,
+                    modifier = Modifier.padding(insets),
+                )
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.padding(insets).fillMaxSize(),
@@ -297,6 +318,58 @@ private fun LedgerContent(model: LedgerViewModel, dark: Boolean) {
                     TextButton(onClick = { previewPhoto = null }, modifier = Modifier.align(Alignment.End)) { Text("닫기") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LedgerHome(
+    entries: List<LedgerEntry>,
+    today: LocalDate,
+    pendingCount: Int,
+    onHistory: () -> Unit,
+    onToday: () -> Unit,
+    onInbox: () -> Unit,
+    onEntry: (LedgerEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val start = today.withDayOfMonth(1)
+    val end = start.plusMonths(1)
+    val monthly = remember(entries, start) { entries.filter { it.date >= start && it.date < end } }
+    val recent = remember(entries) {
+        entries.sortedWith(compareByDescending<LedgerEntry> { it.date }.thenByDescending { it.createdAt }).take(3)
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+    ) {
+        item {
+            Text("이번 달", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(LedgerPeriod.MONTH.title(today), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Totals(monthly)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onToday) { Text("오늘 내역") }
+                if (pendingCount > 0) {
+                    FilledTonalButton(onClick = onInbox) { Text("확인할 내역 ${pendingCount}건") }
+                }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("최근 내역", fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                TextButton(onClick = onHistory) { Text("전체 보기") }
+            }
+            if (recent.isEmpty()) {
+                Text("아직 기록이 없어요.", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(recent, key = { it.id }) { entry ->
+            Text(entry.date.format(DateTimeFormatter.ofPattern("M월 d일")), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EntryRow(entry, onClick = { onEntry(entry) })
         }
     }
 }
