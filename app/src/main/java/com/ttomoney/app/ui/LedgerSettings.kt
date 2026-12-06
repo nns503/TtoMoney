@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ttomoney.app.imports.NotificationSource
 import com.ttomoney.imports.ParsedPayment
 
@@ -169,23 +170,7 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
     if (accessError) Text("기기 설정에서 ‘알림 접근’을 찾아 주세요.", fontSize = 12.sp)
     if (failed) Text("처리하지 못한 알림이 있었어요. 내역을 확인해 주세요.",
         color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-    SettingsHeading("수집할 앱")
-    Text("선택한 앱의 결제 문구를 기기에서 처리해요. 아래 앱의 실제 알림 형식은 검증 중이에요.", fontSize = 12.sp)
-    Text("카카오톡 결제 알림은 확인함으로 보내요.", fontSize = 12.sp)
-    NotificationSource.entries.forEach { source ->
-        val selected = source.packageName in settings.selectedPackages
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                value = selected, role = Role.Checkbox,
-                onValueChange = { model.setNotificationSource(source.packageName, it) },
-            ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(selected, onCheckedChange = null)
-            Text(source.label, fontSize = 14.sp)
-        }
-    }
+    NotificationAppSettings(settings.selectedPackages, model::setNotificationSource)
     SettingsHeading("자동 입력 제외")
     Text("가맹점", fontWeight = FontWeight.Medium, fontSize = 13.sp)
     Text("확인함이나 자동 입력된 내역에서 같은 가맹점의 결제를 제외할 수 있어요.", fontSize = 12.sp)
@@ -222,6 +207,47 @@ private fun AutomaticImportSettingsPanel(model: LedgerViewModel, hasAccess: Bool
         }
     }
     PaymentPreview(model)
+}
+
+@Composable
+private fun NotificationAppSettings(selectedPackages: Set<String>, onSelect: (String, Boolean) -> Unit) {
+    val manager = LocalContext.current.packageManager
+    var installed by remember(manager) { mutableStateOf(NotificationSource.installedIn(manager)) }
+    LifecycleResumeEffect(manager) {
+        installed = NotificationSource.installedIn(manager)
+        onPauseOrDispose {}
+    }
+    SettingsHeading("결제 알림을 가져올 앱")
+    Text("또머니가 지원하고 이 기기에 설치된 앱을 보여줘요. 이 설정을 열거나 또머니로 돌아오면 갱신돼요.", fontSize = 12.sp)
+    if (installed.isEmpty()) {
+        Text("설치된 지원 앱이 없어요.", Modifier.padding(top = 8.dp), fontSize = 13.sp)
+    }
+    installed.forEach { source ->
+        val selected = source.packageName in selectedPackages
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = selected, role = Role.Checkbox,
+                onValueChange = { onSelect(source.packageName, it) },
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(selected, onCheckedChange = null)
+            Column {
+                Text(source.label, fontSize = 14.sp)
+                if (source == NotificationSource.KAKAO_TALK) Text("지원 결제 채널의 알림을 확인함으로 보내요.", fontSize = 12.sp)
+            }
+        }
+    }
+    val unavailable = NotificationSource.entries - installed.toSet()
+    if (unavailable.isNotEmpty()) {
+        Text(
+            "설치 또는 사용 설정 필요 · ${unavailable.joinToString(", ") { it.label }}",
+            Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+    }
 }
 
 @Composable

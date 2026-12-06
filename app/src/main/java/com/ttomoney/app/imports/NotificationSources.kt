@@ -1,5 +1,7 @@
 package com.ttomoney.app.imports
 
+import android.content.pm.PackageManager
+
 internal enum class NotificationSource(val packageName: String, val label: String) {
     SOL_PAY("com.shcard.smartpay", "신한 SOL페이"),
     NAVER_PAY("com.naverfin.payapp", "네이버페이"),
@@ -9,6 +11,14 @@ internal enum class NotificationSource(val packageName: String, val label: Strin
 
     companion object {
         fun find(packageName: String) = entries.firstOrNull { it.packageName == packageName }
+
+        fun installedIn(packageManager: PackageManager) = entries.filter { source ->
+            try {
+                packageManager.getApplicationInfo(source.packageName, 0).enabled
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
     }
 }
 

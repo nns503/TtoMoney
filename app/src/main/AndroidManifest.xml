@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.shcard.smartpay" />
+        <package android:name="com.naverfin.payapp" />
+        <package android:name="com.kakaopay.app" />
+        <package android:name="com.kakao.talk" />
+    </queries>
     <application
         android:name=".TtoMoneyApplication"
         android:allowBackup="false"
